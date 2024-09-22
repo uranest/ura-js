@@ -1,8 +1,12 @@
 //@ts-ignore
-import send_HTTP_Request from "./http.js";
-import { maps, initState } from "./states.js";
-import { TYPE, } from "./tmp_types.js";
-import validTags from "./validTags.js";
+import send_HTTP_Request from "../http.js";
+import { maps, initState } from "../states.js";
+import { validTags } from "../utils.js";
+const TYPE = {
+    ELEMENT: "element",
+    FRAGMENT: "fragment",
+    TEXT: "text",
+};
 // UTILS
 function loadCSS(filename) {
     const link = document.createElement("link");

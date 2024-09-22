@@ -1,16 +1,50 @@
 //@ts-ignore
-import send_HTTP_Request from "./http.js";
-import { maps, initState } from "./states.js";
-import {
-  MiniComponent,
-  StateMap,
-  VDOM,
-  TYPE,
-  VDOMNode,
-  Props,
-  Tag,
-} from "./tmp_types.js";
-import validTags from "./validTags.js";
+import send_HTTP_Request from "../http.js";
+import { maps, initState } from "../states.js";
+import { validTags } from "../utils.js";
+
+type VDOMNode = VDOM | string | number;
+type Props = { [key: string]: any } | {};
+type Tag = string | Function;
+
+const TYPE = {
+  ELEMENT: "element",
+  FRAGMENT: "fragment",
+  TEXT: "text",
+};
+
+interface StateMap {
+  state: Map<number, any>;
+  handler: () => void;
+}
+
+type VDOM = {
+  tag?: Tag;
+  type: string;
+  props?: Props;
+  index?: number;
+  children?: Array<VDOMNode>;
+  value?: string | number;
+  dom?: HTMLElement;
+  // parent?: any | VDOM;
+  events?: Record<string, EventListener>;
+  // states?: Object;
+  isfunc?: boolean;
+  func?: Function;
+  key?: number;
+};
+
+// export type Recon = {
+//   left?: VDOM;
+//   right?: VDOM;
+//   action: string;
+//   subs?: Array<Recon>;
+// };
+
+type MiniComponent = {
+  key: number | null;
+  render: () => VDOM;
+};
 
 // UTILS
 function loadCSS(filename: string) {
