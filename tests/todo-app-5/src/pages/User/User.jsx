@@ -4,23 +4,17 @@ import Ura from "../../Ura/code.js";
 Ura.loadCSS("pages/User/User.css");
 
 function User() {
-  const use = Ura.init();
-  const [getter, setter] = use.state(0);
+  const { state, render } = Ura.createComponent();
+  const [getter, setter] = state(0);
 
-  use.render = () => (
+  const handleClique = () => setter(getter() + 1);
+
+  return render(() => (
     <root>
       <div id="user">user counter {getter()}</div>
       <br />
-      <button
-        onclick={() => {
-          setter(getter() + 1);
-        }}
-      >
-        clique me
-      </button>
+      <button onclick={handleClique}>clique me</button>
     </root>
-  );
-  return use;
+  ));
 }
-
 export default User;
