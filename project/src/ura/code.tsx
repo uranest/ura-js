@@ -1,13 +1,17 @@
 import * as UTILS from "./utils.js";
 import { VDOM, VDOMNode, Props, Tag } from "./types.js";
-const { ELEMENT, FRAGMENT, TEXT,
-  CREATE, REMOVE, REPLACE, deepEqual, loadCSS } = UTILS
+const { ELEMENT, FRAGMENT, TEXT, CREATE, REMOVE, REPLACE, deepEqual, loadCSS } =
+  UTILS;
 
 // JSX
 function check(children: Array<VDOMNode>): Array<VDOMNode> {
   //@ts-ignore
   return children.map((child) => {
-    if (child == null || typeof child === "string" || typeof child === "number") {
+    if (
+      child == null ||
+      typeof child === "string" ||
+      typeof child === "number"
+    ) {
       return {
         type: TEXT,
         value: child,
@@ -29,7 +33,7 @@ function check2(child) {
 
 function fragment(props: Props, ...children: Array<VDOMNode>) {
   console.log("call fragment", children);
-  throw ("Fragments (<></>) are not supported please use <fr></fr> tag instead");
+  throw "Fragments (<></>) are not supported please use <fr></fr> tag instead";
 }
 
 function element(tag: Tag, props: Props, ...children: Array<VDOMNode>) {
@@ -48,7 +52,6 @@ function element(tag: Tag, props: Props, ...children: Array<VDOMNode>) {
     //   funcTag.isfunc = true;
     //   funcTag.funcProps = props;
     // }
-
   }
   if (tag === "if") {
     return {
@@ -69,8 +72,8 @@ function element(tag: Tag, props: Props, ...children: Array<VDOMNode>) {
     tag: tag,
     type: ELEMENT,
     props: props,
-    children: check(children || [])
-  }
+    children: check(children || []),
+  };
 }
 
 // DOM
@@ -86,7 +89,10 @@ function setProps(vdom) {
       vdom.dom.addEventListener(eventType, props[key]);
     } else if (key === "style") Object.assign(style, props[key]);
     else {
-      if (tag == "svg" || vdom.dom instanceof SVGElement /*|| parent?.tag == "svg"*/)
+      if (
+        tag == "svg" ||
+        vdom.dom instanceof SVGElement /*|| parent?.tag == "svg"*/
+      )
         vdom.dom.setAttribute(key, props[key]);
       else vdom.dom[key] = props[key];
     }
@@ -153,7 +159,6 @@ function removeProps(vdom: VDOM) {
   vdom.props = {};
 }
 
-
 // RENDERING
 function execute(mode: number, prev: VDOM, next: VDOM = null) {
   switch (mode) {
@@ -165,10 +170,10 @@ function execute(mode: number, prev: VDOM, next: VDOM = null) {
       // }
       // else {
       createDOM(prev);
-      prev.children?.map(child => {
+      prev.children?.map((child) => {
         child = execute(mode, child as VDOM);
         prev.dom.appendChild((child as VDOM).dom);
-      })
+      });
       return prev;
       // }
       break;
@@ -177,7 +182,9 @@ function execute(mode: number, prev: VDOM, next: VDOM = null) {
       execute(CREATE, next);
       prev.dom.replaceWith(next.dom);
       prev.dom = next.dom;
+      prev.children = next.children;
       removeProps(prev);
+      prev.props = next.props
       // prev.props = next.props;
       // TODO: te be edited, props must reconciled or something
       // Object.keys(next).forEach(key => {
@@ -193,11 +200,13 @@ function execute(mode: number, prev: VDOM, next: VDOM = null) {
 }
 
 // RECONCILIATION
-function reconciliateProps(oldProps: Props, newProps: Props, vdom) {
+function reconciliateProps(oldProps: Props = {}, newProps: Props = {}, vdom) {
+  oldProps = oldProps || {};
+  newProps = newProps || {};
   let diff = false;
   // Remove old props that are not present in newProps
   Object.keys(oldProps || {}).forEach((key) => {
-    if (!(key in newProps) || !UTILS.deepEqual(oldProps[key], newProps[key])) {
+    if (!newProps.hasOwnProperty(key) || !UTILS.deepEqual(oldProps[key], newProps[key])) {
       diff = true;
       if (key.startsWith("on")) {
         const eventType = key.slice(2).toLowerCase();
@@ -215,7 +224,7 @@ function reconciliateProps(oldProps: Props, newProps: Props, vdom) {
 
   // Add or update props that have changed
   Object.keys(newProps || {}).forEach((key) => {
-    if (!UTILS.deepEqual(oldProps[key], newProps[key])) {
+    if (!oldProps.hasOwnProperty(key) || !UTILS.deepEqual(oldProps[key], newProps[key])) {
       diff = true;
       if (key.startsWith("on")) {
         const eventType = key.slice(2).toLowerCase();
@@ -234,16 +243,17 @@ function reconciliateProps(oldProps: Props, newProps: Props, vdom) {
 }
 
 function reconciliate(prev: VDOM, next: VDOM) {
-  if (prev.type != next.type || (prev.type == TEXT && !deepEqual(prev.value, next.value)))
+  if (
+    prev.type != next.type ||
+    (prev.type == TEXT && !deepEqual(prev.value, next.value))
+  )
     return execute(REPLACE, prev, next);
   if (prev.tag === next.tag) {
     if (reconciliateProps(prev.props, next.props, prev)) {
-      console.error("there is diff in props");
+      // console.error("there is diff in props");
       return execute(UTILS.REPLACE, prev, next);
     }
-  }
-  else
-    return execute(UTILS.REPLACE, prev, next);
+  } else return execute(UTILS.REPLACE, prev, next);
 
   const prevs = prev.children || [];
   const nexts = next.children || [];
@@ -266,111 +276,53 @@ function reconciliate(prev: VDOM, next: VDOM) {
 }
 
 let GlobalVDOM = null;
-
 function display(vdom: VDOM) {
+  // console.log("Global ", GlobalVDOM);
   console.log("display ", vdom);
+  console.log("old", GlobalVDOM);
   if (GlobalVDOM) {
     reconciliate(GlobalVDOM, vdom);
-    execute(CREATE, vdom);
-
-  }
-  else {
+    // execute(CREATE, vdom);
+  } else {
     execute(CREATE, vdom);
     GlobalVDOM = vdom;
   }
 }
 
-// STATES
-const States = new Map();
-let pos = 0;
-function init0(props = null) {
-  pos++;
-  States.set(pos, {
-    store: new Map(),
-    index: pos,
-    vdom: null,
-    state: null,
-    props: props,
-    JSXfunc: null
-  })
-
-  const curr = States.get(pos);
-  // console.log("call init", pos);
-
-  curr.state = (value) => {
-    let key = 0;
-    key++;
-    // console.log("call state", value);
-
-    if (!curr.store.has(key)) {
-      curr.store.set(key, value);
-      // console.log("init", value, "key:", key, "pos:", pos);
-    }
-    return [
-      () => curr.store.get(key),
-      (value) => {
-        if (!deepEqual(value, curr.store.get(key))) {
-          curr.store.set(key, value);
-          if (curr.props) {
-            console.log(curr.index, ":", key, "=> has func props", curr.props);
-          }
-          reconciliate(curr.vdom, curr.JSXfunc(curr.props));
-        }
-        // console.log("new value", value);
-
-      }
-    ]
-  }
-
-  return [curr.state, (JSXfunc) => {
-    // pos++;
-    console.log("render with props:", curr.props);
-    curr.JSXfunc = JSXfunc;
-    curr.vdom = JSXfunc(curr.props);
-    console.log(curr.vdom);
-    return curr.vdom;
-  }];
-}
-
-function init1() {
+function init() {
   let index = 1;
-  let vdom = {};
+  let vdom = null;
   let states = {};
-  let view = () => <empty></empty>;
+  let View = () => <empty></empty>;
 
   const State = (initValue) => {
-      const stateIndex = index++;
-      states[stateIndex] = initValue;
+    const stateIndex = index++;
+    states[stateIndex] = initValue;
 
-      const getter = () => states[stateIndex];
-      const setter = (newValue) => {
-          if (!Ura.deepEqual(states[stateIndex], newValue)) {
-              states[stateIndex] = newValue;
-              updateState();
-          }
-      };
-      return [getter, setter];
-  }
+    const getter = () => states[stateIndex];
+    const setter = (newValue) => {
+      if (!deepEqual(states[stateIndex], newValue)) {
+        states[stateIndex] = newValue;
+        updateState();
+      }
+    };
+    return [getter, setter];
+  };
 
   const updateState = () => {
-      console.log("call updateState");
-      const newVDOM = view();
-      if (vdom) {
-          console.log("old:", vdom);
-          console.log("new:", newVDOM);
-          Ura.reconciliate(vdom, newVDOM);
-      } else {
-          vdom = newVDOM;
-      }
-  }
+    // console.log("call updateState");
+    const newVDOM = <View />;
+    if (vdom) reconciliate(vdom, newVDOM);
+    else vdom = newVDOM;
+  };
 
   const render = (call) => {
-      console.log("render :", call);
+    // console.log("render :", call);
 
-      view = call;
-      vdom = call();
-      return vdom;
-  }
+    View = call;
+    updateState();
+    return vdom;
+  };
   return [render, State];
 }
 
@@ -386,13 +338,43 @@ function getRoute(hash) {
   return Routes[hash] || Routes["*"];
 }
 
+function normalizePath(path) {
+  if (!path || path == "") return "/";
+  path = path.replace(/^\s+|\s+$/gm, "");
+  if (!path.startsWith("/")) path = "/" + path;
+  path = path.replace(/\/{2,}/g, "/");
+  if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
+  return path;
+}
+
+function refresh() {
+  
+  let hash = window.location.hash.slice(1) || "/";
+  console.log("call refresh", hash);
+  hash = normalizePath(hash);
+  const RouteConfig = getRoute(hash);
+  console.log("go to", RouteConfig);
+  display(<root>
+    <RouteConfig />
+  </root>
+  )
+}
+
+
+function navigate(route, params = {}) {
+  // console.log("call navigate");
+  route = route.split("?")[0];
+  route = normalizePath(route);
+  window.history.pushState({}, "", `#${route}`);
+  refresh();
+};
+
 // WEBSOCKET
 function sync() {
   const ws = new WebSocket(`ws://${window.location.host}`);
   console.log(window.location.host);
   ws.onmessage = (event) => {
-    if (event.data === "reload")
-      window.location.reload();
+    if (event.data === "reload") window.location.reload();
   };
   ws.onopen = () => {
     console.log("WebSocket connection established");
@@ -413,10 +395,13 @@ const Ura = {
   display,
   sync,
   loadCSS,
-  init: init1,
+  init: init,
   Routes,
   reconciliate,
-  deepEqual
-}
+  deepEqual,
+  normalizePath,
+  refresh,
+  navigate
+};
 
 export default Ura;
