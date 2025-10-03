@@ -7,10 +7,10 @@ export const generateJSX = (name, type = "component") => {
   const isTS = config.typescript === "enable";
   const JSXname = capitalize(name);
   const isRoute = type === "route";
-  const istailwind = config.tailwind == "enable"
+  const istailwind = config.styling === "Tailwind CSS"
 
   if (isRoute) {
-    return `${isTS ? '//@ts-ignore\n' : ''}import Ura${isTS ? ", { VDOM, Props }" : ""} from 'ura';
+    return `${isTS ? '//@ts-ignore\n' : ''}import { State${isTS ? ", Ura, VDOM, Props" : ""} } from 'ura';
 import Header from './header';
 import Main from './main';
 import Footer from './footer';
@@ -30,10 +30,10 @@ function ${JSXname}(props${isTS ? ": Props" : ""})${isTS ? ": VDOM" : ""} {
 export default ${JSXname}`;
   }
 
-  const content = `${isTS ? '//@ts-ignore\n' : ''}import Ura${isTS ? ", { VDOM, Props }" : ""} from 'ura';
+  const content = `${isTS ? '//@ts-ignore\n' : ''}import { State${isTS ? ", Ura, VDOM, Props" : ""} } from 'ura';
 
 function ${JSXname}(props${isTS ? ": Props" : ""})${isTS ? ": VDOM" : ""} {
-  const [count, setCount] = Ura.State(0);
+  const [count, setCount] = State(0);
 
   return (
     <div className="${!istailwind ? name.toLowerCase() : "bg-bg p-6 flex flex-col justify-center items-center h-screen"}">
@@ -52,9 +52,9 @@ export default ${JSXname}`;
 
 export const generateHeader = (name) => {
   const isTS = config.typescript === "enable";
-  const istailwind = config.tailwind === "enable";
+  const istailwind = config.styling === "Tailwind CSS";
   
-  return `${isTS ? '//@ts-ignore\n' : ''}import Ura${isTS ? ", { VDOM, Props }" : ""} from 'ura';
+  return `${isTS ? '//@ts-ignore\n' : ''}import { State${isTS ? ", Ura, VDOM, Props" : ""} } from 'ura';
 
 function Header(props${isTS ? ": Props" : ""})${isTS ? ": VDOM" : ""} {
   return (
@@ -101,12 +101,12 @@ export default Header`;
 export const generateMain = (name) => {
   const isTS = config.typescript === "enable";
   const JSXname = capitalize(name);
-  const istailwind = config.tailwind === "enable";
+  const istailwind = config.styling === "Tailwind CSS";
   
-  return `${isTS ? '//@ts-ignore\n' : ''}import Ura${isTS ? ", { VDOM, Props }" : ""} from 'ura';
+  return `${isTS ? '//@ts-ignore\n' : ''}import { State${isTS ? ", Ura, VDOM, Props" : ""} } from 'ura';
 
 function Main(props${isTS ? ": Props" : ""})${isTS ? ": VDOM" : ""} {
-  const [count, setCount] = Ura.State(0);
+  const [count, setCount] = State(0);
 
   return (
     <main className="${istailwind ? "flex-1 flex flex-col items-center justify-center px-4 py-12 text-center" : "body"}">
@@ -125,9 +125,9 @@ export default Main`;
 
 export const generateFooter = (name) => {
   const isTS = config.typescript === "enable";
-  const istailwind = config.tailwind === "enable";
+  const istailwind = config.styling === "Tailwind CSS";
   
-  return `${isTS ? '//@ts-ignore\n' : ''}import Ura${isTS ? ", { VDOM, Props }" : ""} from 'ura';
+  return `${isTS ? '//@ts-ignore\n' : ''}import { State${isTS ? ", Ura, VDOM, Props" : ""} } from 'ura';
 
 function Footer(props${isTS ? ": Props" : ""})${isTS ? ": VDOM" : ""} {
   return (
@@ -142,7 +142,7 @@ export default Footer`;
 
 export const generateStyle = (name, type = 'component') => {
   name = name.replace("/", "_");
-  if (config.tailwind === "enable") return "";
+  if (config.styling === "Tailwind CSS") return "";
   if (type === 'route')
     return `
 :root {

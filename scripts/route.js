@@ -19,8 +19,7 @@ export async function createRouteFiles(name) {
   await holder.default();
 
   const ext = config.typescript === "enable" ? "tsx" : "jsx";
-  let styleExt =
-    config.scss === "enable" ? "scss" : config.css === "enable" ? "css" : null;
+  let styleExt = config.styling === "SCSS" ? "scss" : config.styling === "CSS" ? "css" : null;
 
   createFile(
     join(source, `./pages/${name}/`, basename(`${name}.${ext}`)),
