@@ -32,14 +32,29 @@ export function applyStyle(dom: any, style: any) {
     .join(";");
 }
 
+function attrKey(key: string) {
+  return key === "className" ? "class" : key;
+}
+
+function asAttribute(tag: string, key: string) {
+  return (
+    svgElements.has(tag) ||
+    key.startsWith("aria-") ||
+    key.startsWith("data-") ||
+    key === "role"
+  );
+}
+
 export function setAttr(vdom: VDOM, key: string, value: any) {
   const dom = vdom.dom;
   if (key === "class") {
     console.warn("use 'className' instead of 'class'", vdom);
     key = "className";
   }
-  if (svgElements.has(vdom.tag as string)) {
-    dom.setAttribute(key === "className" ? "class" : key, value);
+  if (asAttribute(String(vdom.tag), key)) {
+    const name = attrKey(key);
+    if (value == null || value === false) dom.removeAttribute(name);
+    else dom.setAttribute(name, value === true ? "" : String(value));
   } else {
     if ((key === "value" || key === "checked") && dom[key] === value) return;
     dom[key] = value;
@@ -66,7 +81,8 @@ export function patchProps(prev: VDOM, next: VDOM) {
     if (key.startsWith("on")) removeListener(dom, key, oldProps[key]);
     else if (key === "style") applyStyle(dom, null);
     else if (dom) {
-      if (dom[key] !== undefined) dom[key] = "";
+      if (asAttribute(String(prev.tag), key)) dom.removeAttribute(attrKey(key));
+      else if (dom[key] !== undefined) dom[key] = "";
       else dom.removeAttribute?.(key);
     }
   }

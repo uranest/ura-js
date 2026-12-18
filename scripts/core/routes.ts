@@ -7,6 +7,15 @@ import { render } from "./template.ts";
 import { ura } from "./logger.ts";
 
 const PAGE_EXTS = [".jsx", ".tsx", ".js", ".ts"];
+const LAYOUT_EXTS = [".jsx", ".tsx", ".js", ".ts"];
+
+function layoutFile(): string | null {
+  for (const ext of LAYOUT_EXTS) {
+    const file = join(source, "layout" + ext);
+    if (existsSync(file)) return file;
+  }
+  return null;
+}
 
 interface RouteEntry {
   importPath: string;
@@ -100,6 +109,9 @@ export function updateRoutes() {
 
     const styles = collectStyles();
     const defaultId = routes["/" + (config.defaultRoute ?? "")]?.id;
+    const layout = layoutFile();
+    const layoutImport = layout ? `import Layout from "../layout.js";` : "";
+    const layoutSet = layout ? "Ura.setLayout(Layout);" : "";
 
     const imports = Object.values(routes)
       .map((e) => `import * as ${e.id} from "${e.importPath}";`)
@@ -113,6 +125,8 @@ export function updateRoutes() {
       entryFile,
       render("main.tpl", {
         imports,
+        layoutImport,
+        layoutSet,
         routes: routeMap,
         styles: JSON.stringify(styles, null, 2),
       }),

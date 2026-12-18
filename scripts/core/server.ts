@@ -116,7 +116,6 @@ function handleSSE(req: http.IncomingMessage, res: http.ServerResponse) {
   });
   res.write(":\n\n");
   clients.add(res);
-  ura.log("client connected");
   req.on("close", () => clients.delete(res));
 }
 

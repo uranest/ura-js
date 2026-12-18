@@ -1,13 +1,44 @@
 import { loadCSS } from "./utils.js";
-import { refresh, normalizePath } from "./router.js";
+import { refresh, navigate, normalizePath, withBase } from "./router.js";
+
+function stylePath(filename: string) {
+  return withBase(normalizePath(filename));
+}
+
+function spaClick(event: MouseEvent) {
+  if (event.defaultPrevented || event.button !== 0) return;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const node = event.target as HTMLElement | null;
+  const link = node?.closest?.("a");
+  if (!link) return;
+  if (link.target && link.target !== "_self") return;
+  let href = link.getAttribute("href");
+  if (!href || href.startsWith("http") || href.startsWith("mailto:") || href.startsWith("tel:")) return;
+  if (href.startsWith("#")) return;
+  const base = String((window as any).URA_BASE || "").replace(/\/$/, "");
+  if (base && (href === base || href.startsWith(base + "/"))) href = href.slice(base.length) || "/";
+  if (!href.startsWith("/")) return;
+  event.preventDefault();
+  if (href.includes("#")) {
+    const [path, hash] = href.split("#");
+    navigate(path || "/");
+    if (hash) {
+      location.hash = hash;
+      document.getElementById(hash)?.scrollIntoView();
+    }
+    return;
+  }
+  navigate(href);
+}
 
 function setEventListeners() {
   window.addEventListener("DOMContentLoaded", () => refresh());
   window.addEventListener("popstate", () => refresh());
+  document.addEventListener("click", spaClick);
 }
 
 function handleCSSUpdate(filename: string) {
-  const path = normalizePath(filename);
+  const path = stylePath(filename);
   let found = false;
   document.querySelectorAll('link[rel="stylesheet"]').forEach((link: any) => {
     const linkUri = new URL(link.href).pathname;

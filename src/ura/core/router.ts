@@ -99,6 +99,15 @@ function ErrorPage(props: any) {
 }
 
 export const Routes: { [path: string]: Function } = {};
+let Layout: Function | null = null;
+
+export function setLayout(fn: Function | null) {
+  Layout = fn;
+}
+
+function routeView(fn: Function, props: Props) {
+  return Layout ? e(Layout, props, e(fn, props)) : e(fn, props);
+}
 
 function resetRoutes() {
   Object.keys(Routes).forEach((key) => delete Routes[key]);
@@ -219,9 +228,30 @@ export function onNavigate(callback: Function) {
   navigate_handler = callback;
 }
 
+export function siteBase() {
+  const base = String((globalThis as any).URA_BASE || "");
+  if (!base || base === "/") return "";
+  return base.endsWith("/") ? base.slice(0, -1) : base;
+}
+
+export function withBase(path: string) {
+  const base = siteBase();
+  if (!base) return path;
+  const cut = path.search(/[?#]/);
+  const head = cut === -1 ? path : path.slice(0, cut);
+  const tail = cut === -1 ? "" : path.slice(cut);
+  const next = normalizePath(head);
+  if (next === "/") return `${base}/${tail}`;
+  return `${base}${next}${tail}`;
+}
+
 export function normalizePath(path: string) {
   if (!path || path == "") return "/";
   path = path.replace(/^\s+|\s+$/gm, "");
+  const base = siteBase();
+  if (base && (path === base || path.startsWith(base + "/"))) {
+    path = path.slice(base.length) || "/";
+  }
   if (!path.startsWith("/") && !path.startsWith("./")) path = "/" + path;
   path = path.replace(/\/{2,}/g, "/");
   if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
@@ -285,7 +315,7 @@ function showRoute(fn: Function, props: Props, pattern: string, path: string) {
   const rootDom = document.getElementById("root");
 
   if (!globalVODM) {
-    display(e("root", null, e(fn, props)));
+    display(e("root", null, routeView(fn, props)));
     currentPattern = pattern;
     currentPath = path;
     return;
@@ -293,6 +323,22 @@ function showRoute(fn: Function, props: Props, pattern: string, path: string) {
 
   const rootVdom = globalVODM;
   const prevNode = (rootVdom.children || [])[0];
+  const nextView = routeView(fn, props);
+
+  if (prevNode && prevNode.tag === nextView.tag && prevNode.comp && !KeepAlive.has(pattern)) {
+    prevNode.props = nextView.props;
+    prevNode.children = nextView.children;
+    prevNode.comp.props = nextView.props;
+    prevNode.comp.children = nextView.children;
+    prevNode.comp.parentDom = rootDom;
+    rerender(prevNode.comp);
+    rootVdom.children = [prevNode];
+    currentPattern = pattern;
+    currentPath = path;
+    flushEffects();
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    return;
+  }
 
   if (prevNode) {
     if (currentPattern && currentPath && KeepAlive.has(currentPattern)) {
@@ -313,7 +359,7 @@ function showRoute(fn: Function, props: Props, pattern: string, path: string) {
     if (nextNode.comp) rerender(nextNode.comp); // refresh props, keep state
     if (scrollCache[path] != null) window.scrollTo(0, scrollCache[path]);
   } else {
-    nextNode = e(fn, props);
+    nextNode = routeView(fn, props);
     mount(rootDom, nextNode, null);
   }
 
@@ -338,7 +384,7 @@ export function navigate(route: string, params: Record<string, any> = {}) {
     const queryString = new URLSearchParams(params).toString();
     route = `${route}?${queryString}`;
   }
-  window.history.pushState({}, "", route);
+  window.history.pushState({}, "", withBase(route));
   return refresh();
 }
 
