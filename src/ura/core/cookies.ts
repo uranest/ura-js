@@ -1,6 +1,17 @@
+function cookieText() {
+  if (typeof document === "undefined") return "";
+  if (typeof document.cookie !== "string") return "";
+  return document.cookie;
+}
+
+function canUseCookie() {
+  return typeof document !== "undefined" && typeof document.cookie === "string";
+}
+
 export function getCookie(name: string) {
-  if (typeof document === "undefined") return null;
-  for (const part of document.cookie.split(";")) {
+  const jar = cookieText();
+  if (!jar) return null;
+  for (const part of jar.split(";")) {
     const i = part.indexOf("=");
     if (part.slice(0, i).trim() === name)
       return decodeURIComponent(part.slice(i + 1));
@@ -9,13 +20,13 @@ export function getCookie(name: string) {
 }
 
 export function setCookie(name: string, value: string, days = 365) {
-  if (typeof document === "undefined") return;
+  if (!canUseCookie()) return;
   const expires = new Date(Date.now() + days * 864e5).toUTCString();
   document.cookie = `${name}=${encodeURIComponent(value)}; path=/; expires=${expires}`;
 }
 
 export function rmCookie(name: string, path = "/", domain?: string) {
-  if (typeof document === "undefined") return;
+  if (!canUseCookie()) return;
   const base = `${name}=; path=${path}; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
   document.cookie = domain
     ? `${name}=; path=${path}; domain=${domain}; expires=Thu, 01 Jan 1970 00:00:00 GMT`
