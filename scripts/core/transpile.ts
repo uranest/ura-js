@@ -27,6 +27,10 @@ export async function transpileFile(srcFile: string) {
   }).outputText;
 
   out = out.replace(/(from\s*["'])(\.[^"']+)\.(tsx?|jsx)(["'])/g, "$1$2.js$4");
+  out = out.replace(
+    /((?:from|import)\s*\(?\s*["'])(@\/[^"']+)\.(tsx?|jsx)(["'])/g,
+    "$1$2.js$4",
+  );
 
   const usesUra = out.includes("Ura.e(") || out.includes("Ura.fr(");
   const hasUra =

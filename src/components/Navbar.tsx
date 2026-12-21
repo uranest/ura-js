@@ -1,5 +1,5 @@
 import Ura, { useNavigate } from "ura";
-import { initMotion } from "../services/motion.js";
+import { initMotion } from "@/services/motion.js";
 
 const GITHUB = "https://github.com/mohammedhrima/UraJS";
 

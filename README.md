@@ -26,6 +26,7 @@ written in `.tsx`, `.ts`, `.jsx`, or `.js` — the default starter pages are Typ
 - [Features](#features)
 - [Quick start](#quick-start)
 - [Project structure](#project-structure)
+- [Imports](#imports)
 - [Routing](#routing)
 - [Pages and components](#pages-and-components)
 - [State](#state)
@@ -75,6 +76,17 @@ in `src/` and the browser updates.
 npm run build            # static site in out/ (plus a docker/ setup)
 npm run build -- --optimize   # bundle and minify into out/app.js
 ```
+
+## Imports
+
+`@/` points at `src/`. Use it instead of climbing with `../`:
+
+```tsx
+import { useQuery } from "@/services/query.js";
+import Navbar from "@/components/Navbar.js";
+```
+
+Relative imports still work. Keep the `.js` suffix, same as other UraJS imports.
 
 ## Project structure
 
@@ -289,8 +301,8 @@ A minimal data layer lives in `src/services`.
 
 ```tsx
 import Ura, { State } from "ura";
-import { useQuery, useMutation } from "../../services/query.js";
-import api from "../../services/api.js";
+import { useQuery, useMutation } from "@/services/query.js";
+import api from "@/services/api.js";
 
 function Users() {
   const { data, loading, error, refetch } = useQuery("users", () =>

@@ -1,7 +1,7 @@
 import Ura, { State } from "ura";
-import Navbar from "../../components/Navbar.js";
-import CodeBlock from "../../components/CodeBlock.js";
-import { initHomeMotion } from "../../services/motion.js";
+import Navbar from "@/components/Navbar.js";
+import CodeBlock from "@/components/CodeBlock.js";
+import { initHomeMotion } from "@/services/motion.js";
 
 const GITHUB = "https://github.com/mohammedhrima/UraJS";
 

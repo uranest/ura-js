@@ -62,6 +62,16 @@ async function optimize() {
       format: "esm",
       outfile: join(output, "app.js"),
       alias: { ura: join(output, "ura", "code.js") },
+      plugins: [
+        {
+          name: "at-alias",
+          setup(build) {
+            build.onResolve({ filter: /^@\// }, (args) => ({
+              path: join(output, args.path.slice(2)),
+            }));
+          },
+        },
+      ],
       logLevel: "silent",
     });
     finalizeIndex((html) =>

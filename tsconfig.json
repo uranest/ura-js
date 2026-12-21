@@ -15,8 +15,8 @@
     "resolveJsonModule": true,
     "esModuleInterop": true,
     "paths": {
-      "@/module/*": [
-        "src/module/*"
+      "@/*": [
+        "src/*"
       ],
       "ura": [
         "src/ura/code.tsx"
