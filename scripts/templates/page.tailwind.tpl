@@ -13,8 +13,5 @@ function {{Name}}(props{{propsType}}){{vdomType}} {
   );
 }
 
-export default {
-  page: {{Name}},
-  route: "{{route}}",
-  title: "{{title}}",
-};
+export const title = "{{title}}";
+export default {{Name}};

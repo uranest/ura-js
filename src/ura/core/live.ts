@@ -1,5 +1,6 @@
 import { loadCSS } from "./utils.js";
 import { refresh, navigate, normalizePath, withBase } from "./router.js";
+import { isBrowser } from "./dom.js";
 
 function stylePath(filename: string) {
   return withBase(normalizePath(filename));
@@ -38,6 +39,7 @@ function setEventListeners() {
 }
 
 function handleCSSUpdate(filename: string) {
+  if (typeof document === "undefined") return;
   const path = stylePath(filename);
   let found = false;
   document.querySelectorAll('link[rel="stylesheet"]').forEach((link: any) => {
@@ -54,6 +56,7 @@ function handleCSSUpdate(filename: string) {
 }
 
 export function sync() {
+  if (!isBrowser()) return;
   const es = new EventSource("/__ura/reload");
   es.onmessage = (message) => {
     const event = JSON.parse(message.data);
@@ -67,10 +70,12 @@ export function sync() {
 }
 
 export function setStyles(list: string[]) {
+  if (!isBrowser()) return;
   list.forEach((elem) => handleCSSUpdate(elem));
 }
 
 export function start() {
+  if (!isBrowser()) return;
   setEventListeners();
   // @ts-ignore
   if (window.mode !== "prod") {

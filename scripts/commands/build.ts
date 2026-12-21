@@ -93,35 +93,41 @@ async function optimize() {
   await handleCopy(source);
   mkdirSync(dirname(outEntry), { recursive: true });
   copyFileSync(entryFile, outEntry);
-  rmSync(join(output, "ura", "devtools"), { recursive: true, force: true });
   await handleTailwind();
   finalizeIndex((html) =>
     html.replace(/window\.mode\s*=\s*["'][^"']*["']/, 'window.mode = "prod"'),
   );
   if (wantOptimize) await optimize();
+  const { prerender } = await import("../core/prerender.ts");
+  await prerender();
 
-  const docker = join(root, "docker");
-  mkdirSync(join(docker, "nginx"), { recursive: true });
-  createFile(
-    join(docker, "nginx", "nginx.conf"),
-    render("docker/nginx.conf.tpl", { port }),
-    true,
-  );
-  createFile(
-    join(docker, "Dockerfile"),
-    render("docker/Dockerfile.tpl", { port }),
-    true,
-  );
-  createFile(
-    join(docker, "docker-compose.yml"),
-    render("docker/docker-compose.yml.tpl", { port }),
-    true,
-  );
-  createFile(join(docker, "Makefile"), render("docker/Makefile.tpl"), true);
+  const dockerTpl = join(root, "scripts", "templates", "docker", "nginx.conf.tpl");
+  if (existsSync(dockerTpl)) {
+    const docker = join(root, "docker");
+    mkdirSync(join(docker, "nginx"), { recursive: true });
+    createFile(
+      join(docker, "nginx", "nginx.conf"),
+      render("docker/nginx.conf.tpl", { port }),
+      true,
+    );
+    createFile(
+      join(docker, "Dockerfile"),
+      render("docker/Dockerfile.tpl", { port }),
+      true,
+    );
+    createFile(
+      join(docker, "docker-compose.yml"),
+      render("docker/docker-compose.yml.tpl", { port }),
+      true,
+    );
+    createFile(join(docker, "Makefile"), render("docker/Makefile.tpl"), true);
 
-  rmSync(join(docker, "app"), { recursive: true, force: true });
-  cpSync(output, join(docker, "app"), { recursive: true });
-  ura.log(
-    `build complete → docker/ (port ${port}${wantOptimize ? ", optimized" : ""})`,
-  );
+    rmSync(join(docker, "app"), { recursive: true, force: true });
+    cpSync(output, join(docker, "app"), { recursive: true });
+    ura.log(
+      `build complete → docker/ (port ${port}${wantOptimize ? ", optimized" : ""})`,
+    );
+  } else {
+    ura.log(`build complete → out/ (port ${port}${wantOptimize ? ", optimized" : ""})`);
+  }
 })();

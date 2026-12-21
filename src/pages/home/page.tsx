@@ -1,181 +1,291 @@
-import Ura, { State, useNavigate } from "ura";
+import Ura, { State } from "ura";
 import Navbar from "../../components/Navbar.js";
 import CodeBlock from "../../components/CodeBlock.js";
+import { initHomeMotion } from "../../services/motion.js";
 
 const GITHUB = "https://github.com/mohammedhrima/UraJS";
-
-const stateCode = `const [count, setCount] = State(0);
-
-<button onclick={() => setCount(count() + 1)}>
-  {count()}
-</button>`;
-
-const ifCode = `<ura-if cond={bright()}>
-  <p>The room is bright.</p>
-</ura-if>
-<ura-else>
-  <p>Lights are off.</p>
-</ura-else>`;
-
-const loopCode = `<ura-loop on={items()}>
-  {(item) => <li key={item}>{item}</li>}
-</ura-loop>`;
 
 const startCode = `npm install
 npm start            # dev server, live reload
 npm run route notes  # scaffold a page
 npm run build        # static build`;
 
-const pages = [
-  ["/notes", "Notes", "A real little app — lists, search, persistence, and state that survives navigation."],
-  ["/reads", "Reads", "Directory routing with dynamic :slug pages that fetch their own data."],
-  ["/play", "Play", "Reactive, generative SVG — state you can see move."],
+const marquee = [
+  "Real DOM",
+  "State",
+  "Keep-alive",
+  "SSR",
+  "Routing",
+  "Hydration",
+  "SVG",
+  "Cookies",
+];
+
+const wheel = ["State", "Frame", "Morph", "Paint"];
+
+const trust = [
+  ["Real DOM", "Nodes mount and leave. Nothing hides in a virtual tree."],
+  ["SSR HTML", "The first paint is markup, then the client takes over."],
+  ["Keep-alive", "Leave a page and come back to the same live state."],
+  ["Hydration", "SSR nodes stay put while listeners attach in place."],
 ];
 
 function Home() {
-  const navigate = useNavigate();
   const [count, setCount] = State(3);
   const [bright, setBright] = State(true);
   const [items, setItems] = State(["Reactivity", "Routing", "Keep-alive"]);
   const shuffle = () => setItems([...items()].sort(() => Math.random() - 0.5));
 
   return (
-    <div className="page">
+    <div className="page cine">
+      <exec call={initHomeMotion} />
       <Navbar />
-      <main className="container">
-        <section className="hero">
-          <span className="hero-eyebrow reveal">Reactive UI, from scratch</span>
-          <h1 className="hero-title reveal d1">
-            <span className="grad">UraJS</span>
+      <main>
+        <section className="cine-hero">
+          <div className="cine-dots"></div>
+          <span className="cine-pill reveal">The real DOM era is here</span>
+          <h1 className="cine-title reveal d1">
+            <span className="cine-accent">Real DOM</span>
+            <span>That Updates Only</span>
+            <span>What Changed</span>
           </h1>
-          <p className="hero-sub reveal d2">
-            A reactive UI framework built from nothing but functions and JSX. No
-            virtual-DOM library, no dependencies — just you and the DOM.
-          </p>
-          <div className="cta reveal d3">
-            <button className="btn lg" onclick={() => navigate("/notes")}>
-              See it in action
+          <div className="cine-cta reveal d2">
+            <button
+              className="btn lg"
+              onclick={() =>
+                document.querySelector(".cine-stage")?.scrollIntoView({
+                  behavior: "smooth",
+                })
+              }
+            >
+              See it live
             </button>
-            <a className="btn lg outline" href={GITHUB} target="_blank">
+            <a className="btn lg ghost" href={GITHUB} target="_blank">
               GitHub
             </a>
           </div>
-        </section>
 
-        <div className="example reveal">
-          <div className="example-demo">
-            <h3>State you can feel</h3>
-            <p>
-              Call the setter and only what changed re-renders. The number
-              breathes every time it updates.
-            </p>
-          </div>
-          <div className="example-demo">
-            <div className="row" style={{ justifyContent: "center", gap: "18px" }}>
-              <button className="btn ghost" onclick={() => setCount(count() - 1)}>
-                -
-              </button>
-              <span key={count()} className="big pop grad">
-                {count()}
+          <div className="cine-stage reveal d3 glow-card">
+            <div className="stage-bar">
+              <span className="live-dot"></span>
+              Live runtime
+              <span className="stage-tabs">
+                <span>State</span>
+                <span>Branches</span>
+                <span>Lists</span>
               </span>
-              <button className="btn" onclick={() => setCount(count() + 1)}>
-                +
-              </button>
             </div>
-            <CodeBlock label="state" code={stateCode} />
-          </div>
-        </div>
-
-        <div className="example reveal">
-          <div className="example-demo">
-            <div className="row">
-              <button className="btn" onclick={() => setBright(!bright())}>
-                Flip the switch
-              </button>
+            <div className="stage-body">
+              <div className="stage-copy">
+                <p className="stage-kicker">Functions, JSX, real nodes</p>
+                <h2>A setter re-runs one component. The page moves with it.</h2>
+              </div>
+              <div className="stage-play">
+                <div className="live-count">
+                  <button className="btn ghost" onclick={() => setCount(count() - 1)}>
+                    −
+                  </button>
+                  <span key={count()} className="big pop grad">
+                    {count()}
+                  </span>
+                  <button className="btn" onclick={() => setCount(count() + 1)}>
+                    +
+                  </button>
+                </div>
+                <button
+                  className={bright() ? "switch on" : "switch"}
+                  onclick={() => setBright(!bright())}
+                >
+                  <span className="switch-thumb"></span>
+                  <span className="switch-label">
+                    {bright() ? "Lights on" : "Lights off"}
+                  </span>
+                </button>
+                <div className={bright() ? "banner lit" : "banner dim"}>
+                  <ura-if cond={bright()}>The room is bright.</ura-if>
+                  <ura-else>Lights are off.</ura-else>
+                </div>
+                <ul className="chip-row">
+                  <ura-loop on={items()}>
+                    {(item) => (
+                      <li key={item} className="chip">
+                        {item}
+                      </li>
+                    )}
+                  </ura-loop>
+                </ul>
+              </div>
             </div>
-            <div className="banner">
-              <ura-if cond={bright()}>The room is bright.</ura-if>
-              <ura-else>Lights are off.</ura-else>
-            </div>
-            <CodeBlock label="conditions" code={ifCode} />
           </div>
-          <div className="example-demo">
-            <h3>Branches that read like markup</h3>
-            <p>
-              ura-if, ura-elif and ura-else mount and unmount real DOM — no
-              ternary soup, no hidden nodes.
-            </p>
-          </div>
-        </div>
-
-        <div className="example reveal">
-          <div className="example-demo">
-            <h3>Lists that keep their place</h3>
-            <p>
-              Keyed reconciliation moves DOM and state by identity. Shuffle —
-              nothing is rebuilt, everything just glides.
-            </p>
-          </div>
-          <div className="example-demo">
-            <button className="btn" onclick={shuffle}>
-              Shuffle
-            </button>
-            <ul className="list">
-              <ura-loop on={items()}>
-                {(item) => (
-                  <li key={item} className="list-item">
-                    <span className="grow">{item}</span>
-                  </li>
-                )}
-              </ura-loop>
-            </ul>
-            <CodeBlock label="loops" code={loopCode} />
-          </div>
-        </div>
-
-        <section className="reveal">
-          <h2 className="section-title">Start in seconds</h2>
-          <p className="section-lead">
-            One command to run, one to scaffold a page, one to build.
-          </p>
-          <CodeBlock label="terminal" code={startCode} />
         </section>
 
-        <section className="reveal">
-          <h2 className="section-title">Built with UraJS</h2>
-          <p className="section-lead">
-            Three small things, each a story about one idea.
-          </p>
-          <div className="grid">
-            <ura-loop on={pages}>
-              {(p) => (
-                <a
-                  key={p[0]}
-                  className="feature tilt"
-                  onclick={() => navigate(p[0])}
-                >
-                  <h3>{p[1]}</h3>
-                  <p>{p[2]}</p>
-                  <span className="feature-go">Open</span>
-                </a>
+        <section className="cine-marquee" aria-hidden="true">
+          <div className="marquee-track">
+            <ura-loop on={[...marquee, ...marquee]}>
+              {(item, i) => (
+                <span key={i} className="marquee-item">
+                  {item}
+                </span>
               )}
             </ura-loop>
           </div>
         </section>
 
-        <footer className="footer reveal">
-          Built by Mohammed Hrima ·{" "}
-          <a href={GITHUB} target="_blank">
-            github.com/mohammedhrima/UraJS
-          </a>
+        <section className="cine-manifest">
+          <p className="manifest-line">Frameworks sold you a virtual tree</p>
+          <p className="manifest-line cine-accent">and called it speed.</p>
+          <p className="manifest-line">A setter should move the page.</p>
+        </section>
+
+        <section className="cine-proof">
+          <h2 className="cine-heading reveal">
+            The UI runtime that updates one frame, with real nodes.
+          </h2>
+          <div className="proof-grid">
+            <article className="proof-card proof-main glow-card reveal">
+              <div className="dot-matrix" aria-hidden="true">
+                <ura-loop on={Array.from({ length: 96 }, (_, i) => i)}>
+                  {(i) => (
+                    <span
+                      key={i}
+                      className={i % 7 === count() % 7 ? "dot on" : "dot"}
+                    ></span>
+                  )}
+                </ura-loop>
+              </div>
+              <div className="proof-stat">
+                <span key={count()} className="proof-num pop">
+                  {count()}
+                </span>
+                <span>live updates</span>
+              </div>
+              <h3>State that re-runs one frame</h3>
+              <p>
+                Call the setter and only this component runs again. The rest of
+                the page stays where it is.
+              </p>
+              <div className="live-count">
+                <button className="btn ghost" onclick={() => setCount(count() - 1)}>
+                  −
+                </button>
+                <button className="btn" onclick={() => setCount(count() + 1)}>
+                  +
+                </button>
+              </div>
+            </article>
+
+            <article className="proof-card glow-card reveal">
+              <h3>Markup that mounts</h3>
+              <p>ura-if and ura-else add and remove real nodes.</p>
+              <button
+                className={bright() ? "switch on" : "switch"}
+                onclick={() => setBright(!bright())}
+              >
+                <span className="switch-thumb"></span>
+                <span className="switch-label">Flip the switch</span>
+              </button>
+              <div className={bright() ? "banner lit" : "banner dim"}>
+                <ura-if cond={bright()}>The room is bright.</ura-if>
+                <ura-else>Lights are off.</ura-else>
+              </div>
+            </article>
+
+            <article className="proof-card glow-card reveal">
+              <h3>Lists that keep their place</h3>
+              <p>Keys match items across a shuffle, so each row keeps its node.</p>
+              <button className="btn" onclick={shuffle}>
+                Shuffle
+              </button>
+              <ul className="list">
+                <ura-loop on={items()}>
+                  {(item) => (
+                    <li key={item} className="list-item slide">
+                      <span className="grow">{item}</span>
+                    </li>
+                  )}
+                </ura-loop>
+              </ul>
+            </article>
+          </div>
+        </section>
+
+        <section className="cine-wheel reveal">
+          <div className="wheel">
+            <div className="wheel-ring"></div>
+            <ura-loop on={wheel}>
+              {(step, i) => (
+                <span key={step} className={"wheel-node n" + i}>
+                  {step}
+                </span>
+              )}
+            </ura-loop>
+            <div className="wheel-core">
+              <span>One setter</span>
+              <strong>One frame</strong>
+            </div>
+          </div>
+          <div className="wheel-copy">
+            <h2 className="cine-heading">State turns. The page follows.</h2>
+            <p>
+              A write lands in State, the frame re-runs, morph updates the live
+              nodes, and paint is already on screen.
+            </p>
+          </div>
+        </section>
+
+        <section className="cine-trust">
+          <h2 className="cine-heading reveal">Runtime guarantees</h2>
+          <div className="trust-grid">
+            <ura-loop on={trust}>
+              {(item) => (
+                <article key={item[0]} className="trust-card glow-card reveal">
+                  <h3>{item[0]}</h3>
+                  <p>{item[1]}</p>
+                </article>
+              )}
+            </ura-loop>
+          </div>
+        </section>
+
+        <section className="cine-close">
+          <div className="close-glow"></div>
+          <h2 className="reveal">The last UI runtime you will need to explain</h2>
+          <p className="reveal d1">
+            Start the app, change state, and watch the real DOM move.
+          </p>
+          <div className="cine-cta reveal d2">
+            <button
+              className="btn lg"
+              onclick={() =>
+                document.querySelector(".cine-stage")?.scrollIntoView({
+                  behavior: "smooth",
+                })
+              }
+            >
+              See it live
+            </button>
+            <a className="btn lg ghost" href={GITHUB} target="_blank">
+              GitHub
+            </a>
+          </div>
+          <div className="close-code reveal d3">
+            <CodeBlock label="terminal" code={startCode} />
+          </div>
+        </section>
+
+        <footer className="cine-footer">
+          <div className="footer-mark">UraJS</div>
+          <p>
+            Built by Mohammed Hrima ·{" "}
+            <a href={GITHUB} target="_blank">
+              github.com/mohammedhrima/UraJS
+            </a>
+          </p>
         </footer>
       </main>
     </div>
   );
 }
 
-export default {
-  page: Home,
-  route: "/home",
-  title: "UraJS",
-};
+export const title = "UraJS";
+export default Home;

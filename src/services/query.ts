@@ -47,7 +47,7 @@ export function useQuery<T = unknown>(
   const s = state();
   if (!s._run) {
     s._run = true;
-    load();
+    if (!(globalThis as any).__URA_SSR__) load();
   }
 
   return { data: s.data, error: s.error, loading: s.loading, refetch: load };

@@ -1,11 +1,5 @@
-export enum Type {
-  ELEMENT = "element",
-  COMPONENT = "component",
-  TEXT = "text",
-  EXEC = "exec",
-}
-
 export function loadCSS(filename: string): void {
+  if (typeof document === "undefined") return;
   const link = document.createElement("link");
   link.rel = "stylesheet";
   link.href = filename;
@@ -40,18 +34,6 @@ export function deepEqual(a: any, b: any): boolean {
     return true;
   }
   return false;
-}
-
-export function deepCopy<T>(obj: T): T {
-  if (obj === null || typeof obj !== "object") return obj;
-  if (obj instanceof Date) return new Date(obj) as T;
-  if (obj instanceof RegExp) return new RegExp(obj) as T;
-  const clone: any = Array.isArray(obj) ? [] : {};
-  for (const key in obj) {
-    if (Object.prototype.hasOwnProperty.call(obj, key))
-      clone[key] = deepCopy(obj[key]);
-  }
-  return clone;
 }
 
 export const svgElements = new Set<string>([

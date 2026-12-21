@@ -1,6 +1,7 @@
 let cursorWired = false;
 let observer: IntersectionObserver | null = null;
 const seen = new WeakSet<Element>();
+let homeWired = false;
 
 function reveal(el: Element) {
   el.classList.add("in");
@@ -41,4 +42,42 @@ export function initMotion() {
     seen.add(el);
     observer!.observe(el);
   });
+}
+
+function paintManifest() {
+  const section = document.querySelector(".cine-manifest");
+  if (!section) return;
+  const lines = [...section.querySelectorAll(".manifest-line")];
+  const rect = section.getBoundingClientRect();
+  const start = window.innerHeight * 0.78;
+  const end = window.innerHeight * 0.22;
+  const raw = (start - rect.top) / (start - end + rect.height * 0.35);
+  const progress = Math.max(0, Math.min(1, raw));
+  lines.forEach((line, i) => {
+    const local = Math.max(0, Math.min(1, progress * lines.length - i));
+    (line as HTMLElement).style.opacity = String(0.18 + local * 0.82);
+    (line as HTMLElement).style.transform = `translateY(${(1 - local) * 18}px)`;
+  });
+}
+
+export function initHomeMotion() {
+  if (typeof window === "undefined") return;
+  initMotion();
+
+  document.querySelectorAll(".glow-card").forEach((card) => {
+    const node = card as HTMLElement;
+    if (node.dataset.glowWired) return;
+    node.dataset.glowWired = "1";
+    node.addEventListener("pointermove", (e) => {
+      const box = node.getBoundingClientRect();
+      node.style.setProperty("--gx", e.clientX - box.left + "px");
+      node.style.setProperty("--gy", e.clientY - box.top + "px");
+    });
+  });
+
+  paintManifest();
+  if (homeWired) return;
+  homeWired = true;
+  window.addEventListener("scroll", paintManifest, { passive: true });
+  window.addEventListener("resize", paintManifest);
 }

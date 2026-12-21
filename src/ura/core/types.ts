@@ -1,5 +1,3 @@
-import { Type } from "./utils.js";
-
 export type Tag = string | Function;
 export type Props = { [key: string]: any };
 
@@ -7,23 +5,24 @@ export type Frame = {
   func: Function;
   states: any[];
   index: number;
+  childIndex: number;
+  kids: Frame[];
   props?: Props;
   children?: any;
-  rendered?: VDOM[];
-  node?: VDOM;
-  parentDom?: any;
+  nodes: Node[];
 };
 
-export type VDOM = {
-  type: Type;
-  tag?: Tag;
-  props?: Props | any;
-  value?: string | number;
-  dom?: any;
+export type Comp = {
+  kind: "comp";
+  fn: Function;
+  props: Props;
+  children: any[];
   key?: string | number;
-  children?: any;
+};
+
+export type Exec = {
+  kind: "exec";
   call?: Function;
-  comp?: Frame;
 };
 
 declare global {

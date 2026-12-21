@@ -1,35 +1,24 @@
 import Ura, { useNavigate } from "ura";
 import { initMotion } from "../services/motion.js";
 
-const links = [
-  ["/home", "Home"],
-  ["/notes", "Notes"],
-  ["/reads", "Reads"],
-  ["/play", "Play"],
-];
+const GITHUB = "https://github.com/mohammedhrima/UraJS";
 
 function Navbar() {
   const navigate = useNavigate();
+  const path = Ura.getCurrentRoute();
+  const cine = path === "/" || path === "/home";
   return (
     <>
       <exec call={initMotion} />
-      <header className="nav">
+      <header className={cine ? "nav nav-cine" : "nav"}>
         <div className="nav-brand" onclick={() => navigate("/home")}>
           <span className="brand-ura">Ura</span>
           <span className="brand-js">JS</span>
         </div>
         <nav className="nav-links">
-          <ura-loop on={links}>
-            {(link) => (
-              <a
-                key={link[0]}
-                className={Ura.In(link[0]) ? "nav-link active" : "nav-link"}
-                onclick={() => navigate(link[0])}
-              >
-                {link[1]}
-              </a>
-            )}
-          </ura-loop>
+          <a className="nav-link" href={GITHUB} target="_blank">
+            GitHub
+          </a>
         </nav>
       </header>
     </>

@@ -21,9 +21,9 @@ function vars(raw: string) {
     title,
     route,
     tsIgnore: isTS ? "//@ts-ignore\n" : "",
-    importExtras: isTS ? ", Ura, VDOM, Props" : "",
+    importExtras: isTS ? ", Ura, Props" : "",
     propsType: isTS ? ": Props" : "",
-    vdomType: isTS ? ": VDOM" : "",
+    vdomType: "",
     childrenType: isTS ? ": any" : "",
   };
 }

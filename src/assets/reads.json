@@ -4,14 +4,14 @@
     "title": "Building a framework from scratch",
     "minutes": 4,
     "excerpt": "What you learn when there is no library to lean on.",
-    "body": "UraJS has no virtual-DOM dependency and no runtime packages. Components are plain functions that return a small virtual tree; the runtime mounts it, diffs it, and patches the DOM. Understanding every line is the whole point — nothing is hidden behind a black box you did not write."
+    "body": "UraJS has no virtual-DOM dependency. Components are plain functions; the runtime creates real DOM nodes, and a State setter re-runs that component and swaps its nodes. Understanding every line is the whole point — nothing is hidden behind a black box you did not write."
   },
   {
     "slug": "keyed-lists",
     "title": "Keys, and why lists keep their place",
     "minutes": 3,
     "excerpt": "Reconcile by identity, not by position.",
-    "body": "When a list reorders, keys let the reconciler match old nodes to new ones by identity. The DOM nodes and their component state move with the key instead of being rebuilt, so inputs keep focus, scroll is preserved, and animations do not restart. Drop the keys and every reorder becomes a teardown."
+    "body": "When a list reorders, keys let the runtime match old nodes to new ones by identity. The DOM nodes move with the key instead of being rebuilt, so inputs keep focus and animations do not restart."
   },
   {
     "slug": "keep-alive",

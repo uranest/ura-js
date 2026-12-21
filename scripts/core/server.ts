@@ -9,23 +9,19 @@ import {
   rmSync,
 } from "node:fs";
 import { extname, dirname, join, normalize } from "node:path";
-import { spawn } from "node:child_process";
 import {
   output,
   source,
-  root,
   contentDir,
   toOutKey,
   entryFile,
   outEntry,
 } from "./paths.ts";
-import { config, saveConfig, isConfigComplete } from "./config.ts";
-import type { Config, Styling } from "./config.ts";
-import { updateRoutes, listRoutes } from "./routes.ts";
-import { createRoute, deleteRoute } from "../commands/route.ts";
-import { createComponent, listComponents } from "../commands/comp.ts";
+import { config } from "./config.ts";
+import { updateRoutes } from "./routes.ts";
 import { handleCopy } from "./pipeline.ts";
 import { handleTailwind } from "./styles.ts";
+import { renderDocument } from "./ssr.ts";
 import { ura } from "./logger.ts";
 
 export const SSE_PATH = "/__ura/reload";
@@ -44,14 +40,12 @@ export function seedIndex(dir: string = output) {
   }
 }
 
-// The generated entry lives in .ura/ (outside src/); copy it into out/ to be served.
 export function syncEntry() {
   mkdirSync(dirname(outEntry), { recursive: true });
   copyFileSync(entryFile, outEntry);
   served.add(toOutKey(outEntry));
 }
 
-// Rebuild the dev out/ from src — used to restore dev after a production build runs.
 async function rebuildDevOut() {
   if (existsSync(output))
     for (const sub of readdirSync(output))
@@ -64,9 +58,13 @@ async function rebuildDevOut() {
   seedIndex();
 }
 
-function resolveFile(url: string): string | null {
+function urlPath(url: string) {
   let p = normalize(decodeURIComponent(url.split("?")[0])).replace(/\\/g, "/");
-  p = "/" + p.replace(/^(\.\.\/?)+/, "").replace(/^\/+/, "");
+  return "/" + p.replace(/^(\.\.\/?)+/, "").replace(/^\/+/, "");
+}
+
+function resolveFile(url: string): string | null {
+  const p = urlPath(url);
 
   let key: string | null = null;
   if (served.has(p)) key = p;
@@ -79,10 +77,17 @@ function resolveFile(url: string): string | null {
       key = p.slice(0, -ext.length) + ".js";
     } else if (!ext && served.has(p + ".js")) key = p + ".js";
   }
-  if (!key) key = "/index.html";
+  if (!key) return null;
 
   const abs = join(output, key);
   return abs.startsWith(output) ? abs : null;
+}
+
+function isDocument(url: string) {
+  const p = urlPath(url);
+  if (p === "/" || p === "/index.html") return true;
+  const ext = extname(p);
+  return !ext;
 }
 
 const clients = new Set<http.ServerResponse>();
@@ -119,141 +124,17 @@ function handleSSE(req: http.IncomingMessage, res: http.ServerResponse) {
   req.on("close", () => clients.delete(res));
 }
 
-// ---- Dev control API (/__ura/*) — dev only, reuses the CLI logic ----
-
-function readBody(req: http.IncomingMessage): Promise<any> {
-  return new Promise((resolve) => {
-    let data = "";
-    req.on("data", (c) => (data += c));
-    req.on("end", () => {
-      try {
-        resolve(data ? JSON.parse(data) : {});
-      } catch {
-        resolve({});
-      }
-    });
-    req.on("error", () => resolve({}));
+function sendFile(res: http.ServerResponse, file: string) {
+  res.writeHead(200, {
+    "Content-Type": MIME[extname(file)] ?? "application/octet-stream",
+    "Cache-Control": "no-store, must-revalidate",
   });
-}
-
-function sendJson(res: http.ServerResponse, code: number, obj: unknown) {
-  res.writeHead(code, {
-    "Content-Type": "application/json",
-    "Cache-Control": "no-store",
+  const stream = createReadStream(file);
+  stream.on("error", () => {
+    res.writeHead(500);
+    res.end();
   });
-  res.end(JSON.stringify(obj));
-}
-
-const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
-const STYLINGS = ["CSS", "SCSS", "Tailwind CSS"];
-
-function validateConfig(body: any): Partial<Config> {
-  const out: Partial<Config> = {};
-  if (body.typescript === "enable" || body.typescript === "disable")
-    out.typescript = body.typescript;
-  if (body.dirRouting === "enable" || body.dirRouting === "disable")
-    out.dirRouting = body.dirRouting;
-  if (typeof body.defaultRoute === "string" && body.defaultRoute.trim())
-    out.defaultRoute = body.defaultRoute.trim();
-  if (STYLINGS.includes(body.styling)) out.styling = body.styling as Styling;
-  const port = parseInt(body.port, 10);
-  if (port > 0 && port < 65536) out.port = port;
-  return out;
-}
-
-function stateObj() {
-  return {
-    mode: "dev",
-    config,
-    configComplete: isConfigComplete(),
-    routes: listRoutes(),
-    components: listComponents(),
-  };
-}
-
-// Config lives in .ura/ (outside src/) so the watcher won't react — regenerate here.
-function regenerate() {
-  if (config.dirRouting === "enable") {
-    updateRoutes();
-    syncEntry();
-  }
-  broadcast({ action: "reload" });
-}
-
-let building = false;
-function runBuild(optimize: boolean) {
-  if (building) return;
-  building = true;
-  const args = optimize
-    ? ["run", "build", "--", "--optimize"]
-    : ["run", "build"];
-  broadcast({ action: "build-log", line: `$ npm ${args.join(" ")}` });
-  const child = spawn("npm", args, { cwd: root });
-  const pipe = (buf: Buffer) => {
-    for (const line of buf.toString().split("\n"))
-      if (line.trim()) broadcast({ action: "build-log", line: stripAnsi(line) });
-  };
-  child.stdout?.on("data", pipe);
-  child.stderr?.on("data", pipe);
-  child.on("close", async (code) => {
-    broadcast({ action: "build-log", line: `exited with code ${code}` });
-    await rebuildDevOut(); // the build overwrote out/ with prod; restore dev
-    building = false;
-    broadcast({ action: "build-done", code });
-  });
-}
-
-async function handleApi(
-  req: http.IncomingMessage,
-  res: http.ServerResponse,
-  url: string,
-) {
-  const method = req.method || "GET";
-  try {
-    if (url === "/__ura/state" && method === "GET")
-      return sendJson(res, 200, stateObj());
-
-    if (url === "/__ura/config" && method === "POST") {
-      Object.assign(config, validateConfig(await readBody(req)));
-      saveConfig();
-      regenerate();
-      return sendJson(res, 200, stateObj());
-    }
-
-    if (url === "/__ura/route" && method === "POST") {
-      const { path } = await readBody(req);
-      if (!path) return sendJson(res, 400, { error: "path required" });
-      const r = createRoute(String(path));
-      return sendJson(res, r.ok ? 200 : 400, { ...r, routes: listRoutes() });
-    }
-
-    if (url === "/__ura/route" && method === "DELETE") {
-      const { path } = await readBody(req);
-      if (!path) return sendJson(res, 400, { error: "path required" });
-      const r = deleteRoute(String(path));
-      return sendJson(res, r.ok ? 200 : 400, { ...r, routes: listRoutes() });
-    }
-
-    if (url === "/__ura/component" && method === "POST") {
-      const { name, scope } = await readBody(req);
-      if (!name) return sendJson(res, 400, { error: "name required" });
-      const r = createComponent(scope ? `${scope}/${name}` : String(name));
-      return sendJson(res, r.ok ? 200 : 400, {
-        ...r,
-        components: listComponents(),
-      });
-    }
-
-    if (url === "/__ura/build" && method === "POST") {
-      const { optimize } = await readBody(req);
-      runBuild(Boolean(optimize));
-      return sendJson(res, 202, { started: true });
-    }
-
-    return sendJson(res, 404, { error: "unknown endpoint" });
-  } catch (e) {
-    return sendJson(res, 500, { error: (e as Error).message });
-  }
+  stream.pipe(res);
 }
 
 let httpServer: http.Server | null = null;
@@ -261,27 +142,39 @@ let httpServer: http.Server | null = null;
 export function createServer(port: number) {
   const server = http.createServer((req, res) => {
     if (req.url === SSE_PATH) return handleSSE(req, res);
-    const url = (req.url ?? "/").split("?")[0];
-    if (url.startsWith("/__ura/")) {
-      void handleApi(req, res, url);
-      return;
-    }
-    const file = resolveFile(req.url ?? "/");
-    if (!file || !existsSync(file)) {
+    const url = req.url ?? "/";
+    if (urlPath(url).startsWith("/__ura/")) {
       res.writeHead(404);
       res.end("Not found");
       return;
     }
-    res.writeHead(200, {
-      "Content-Type": MIME[extname(file)] ?? "application/octet-stream",
-      "Cache-Control": "no-store, must-revalidate",
-    });
-    const stream = createReadStream(file);
-    stream.on("error", () => {
-      res.writeHead(500);
-      res.end();
-    });
-    stream.pipe(res);
+    const file = resolveFile(url);
+    if (file && existsSync(file) && urlPath(url) !== "/" && urlPath(url) !== "/index.html") {
+      sendFile(res, file);
+      return;
+    }
+    if (isDocument(url)) {
+      void renderDocument(url)
+        .then((html) => {
+          res.writeHead(200, {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store, must-revalidate",
+          });
+          res.end(html);
+        })
+        .catch((error) => {
+          ura.error("ssr:", (error as Error).message);
+          const fallback = join(output, "index.html");
+          if (existsSync(fallback)) sendFile(res, fallback);
+          else {
+            res.writeHead(500);
+            res.end("SSR failed");
+          }
+        });
+      return;
+    }
+    res.writeHead(404);
+    res.end("Not found");
   });
 
   server.on("error", (err: NodeJS.ErrnoException) => {
@@ -303,3 +196,5 @@ export function createServer(port: number) {
 export function closeServer() {
   httpServer?.close();
 }
+
+export { rebuildDevOut };

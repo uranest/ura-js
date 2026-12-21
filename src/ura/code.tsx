@@ -1,7 +1,7 @@
 // Public entry for the framework. Internals live in ./core/*; this barrel
 // assembles the `Ura` object and re-exports the public API. Imported as "ura".
-import { e, fr } from "./core/vdom.js";
-import { State, display, reconciliate } from "./core/render.js";
+import { e, fr } from "./core/view.js";
+import { State, display } from "./core/view.js";
 import { deepEqual, loadCSS } from "./core/utils.js";
 import {
   setRoute,
@@ -23,6 +23,8 @@ import {
   setKeepAlive,
   onNavigate,
   normalizePath,
+  renderHtml,
+  resetRuntime,
 } from "./core/router.js";
 import { getCookie, setCookie, rmCookie } from "./core/cookies.js";
 import { sync, setStyles, start } from "./core/live.js";
@@ -39,7 +41,6 @@ const Ura = {
   loadCSS,
   State,
   Routes,
-  reconciliate,
   deepEqual,
   normalizePath,
   refresh,
@@ -60,6 +61,8 @@ const Ura = {
   setQuery,
   getCurrentRoute,
   setKeepAlive,
+  renderHtml,
+  resetRuntime,
 };
 
 export {

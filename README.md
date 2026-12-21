@@ -6,7 +6,7 @@
 
 <p align="center">
   A small reactive UI framework built from scratch — JSX, a tiny runtime,
-  directory-based routing, and zero runtime dependencies.
+  directory-based routing, and real DOM nodes.
 </p>
 
 <p align="center">
@@ -16,10 +16,10 @@
 ---
 
 UraJS is a single-page application framework written from the ground up. It has
-its own JSX runtime (no React), a reactive `State` hook, a keyed reconciler,
-file-system routing, live reload in development, and a static build that deploys
-behind any web server. Pages and components can be written in `.tsx`, `.ts`,
-`.jsx`, or `.js` — the default starter pages are TypeScript.
+its own JSX runtime (no React), a reactive `State` hook, real DOM rendering,
+file-system routing, server-side rendering, live reload in development, and a
+static build that deploys behind any web server. Pages and components can be
+written in `.tsx`, `.ts`, `.jsx`, or `.js` — the default starter pages are TypeScript.
 
 ## Contents
 
@@ -35,7 +35,6 @@ behind any web server. Pages and components can be written in `.tsx`, `.ts`,
 - [Keep-alive](#keep-alive)
 - [Data fetching](#data-fetching)
 - [CLI](#cli)
-- [Dev tools](#dev-tools)
 - [Configuration](#configuration)
 - [Styling](#styling)
 - [Build and deploy](#build-and-deploy)
@@ -43,27 +42,22 @@ behind any web server. Pages and components can be written in `.tsx`, `.ts`,
 
 ## Features
 
-- Own JSX runtime with the `Ura.e` / `Ura.fr` pragma — no virtual-DOM library.
-- Reactive `State` hook with fine-grained, per-instance re-renders.
-- Keyed reconciliation that preserves DOM and component state across reorders.
+- Own JSX runtime with the `Ura.e` / `Ura.fr` pragma — `Ura.e` returns real DOM nodes.
+- Reactive `State` hook with per-instance re-renders.
 - Directory-based routing, including dynamic `:param` segments.
-- Directives (as tags or attributes): `ura-if` / `ura-elif` / `ura-else`, `ura-loop`, `exec`,
-  plus the `<get>` portal tag.
+- Directives as tags: `ura-if` / `ura-elif` / `ura-else`, `ura-loop`, `exec`.
 - Opt-in `keep-alive` so a route keeps its state when you navigate away and back.
+- Server-side rendering: the first HTML already contains the page, then the browser hydrates it.
 - A small data layer: `useQuery` / `useMutation` and an `api` fetch helper.
-- Live-reloading dev server and a dependency-free static build.
+- Live-reloading dev server and a static build.
 
 ## Demo
 
-The starter ships four small pages. Each tells one story, and together they
-exercise every feature.
+The starter ships one home page. The stage on that page is the live runtime.
 
 | Page | Story | Shows |
 | --- | --- | --- |
 | `/home` | Meet UraJS | `State`, conditions, keyed loops, navigation, reveal-on-scroll via `exec` |
-| `/notes` | A real little app | keyed `ura-loop`, empty-state conditions, URL-synced search, cookie persistence, keep-alive |
-| `/reads` | Routing + data | directory and dynamic `:slug` routing, `useQuery` + `api` over HTTP, per-slug keep-alive, dynamic title |
-| `/play` | Reactive visuals | native SVG driven by `State`, an `exec` animation loop |
 
 ## Quick start
 
@@ -88,7 +82,6 @@ npm run build -- --optimize   # bundle and minify into out/app.js
 src/
   pages/        directory routes (each folder with a page file is a route)
     home/page.tsx
-    reads/:slug/page.tsx
   components/   reusable components
   services/     app code: api helper, data hooks, plain data
   ura/          the framework runtime (code.tsx, types.ts, utils.ts)
@@ -110,8 +103,7 @@ Routing is directory based. A folder under `src/pages` that contains a
 
 ```
 src/pages/home/page.tsx         ->  /home
-src/pages/reads/page.tsx        ->  /reads
-src/pages/reads/:slug/page.tsx  ->  /reads/:slug
+src/pages/posts/:slug/page.tsx  ->  /posts/:slug
 ```
 
 - A `:param` folder becomes a dynamic segment. Its value arrives as a prop:
@@ -120,11 +112,10 @@ src/pages/reads/:slug/page.tsx  ->  /reads/:slug
   function Post(props) {
     return <h1>Reading: {props.slug}</h1>;
   }
-  export default { page: Post, route: "/reads/:slug" };
+  export default Post;
   ```
 
-- Scaffolded pages export their own `route` (pre-filled with the directory path).
-  The directory is the default; edit `route` to override it — that is on you.
+- The folder path is the route. Rename or move the folder to change the URL.
 - The `defaultRoute` in `.ura/config.json` is served at `/`.
 - Any unmatched URL renders the built-in 404 page. Override it by creating
   `src/pages/404/page.tsx` — that page then handles every unmatched URL.
@@ -155,25 +146,22 @@ function Card(props, children) {
 export default Card;
 ```
 
-A **page** exports a *page module* as its default — an object that carries the
-component plus optional metadata:
+A **page** exports the component as its default. Optional metadata is a named
+export:
 
 ```tsx
 function Home() {
   return <h1>Home</h1>;
 }
 
-export default {
-  page: Home,             // the component to render
-  route: "/home",         // optional: overrides the directory-derived path
-  title: "UraJS — Home",  // document.title; string or (props) => string
-  keepAlive: true,        // optional: keep this page's state across navigation
-};
+export const title = "UraJS — Home"; // document.title; string or (props) => string
+export const keepAlive = true;       // keep this page's state across navigation
+export default Home;
 ```
 
 `title` may be a function for dynamic routes, e.g.
-`title: (props) => "Post: " + props.slug`. A bare `export default Home` also
-works when you do not need metadata.
+`export const title = (props) => "Post: " + props.slug`. A bare
+`export default Home` also works when you do not need metadata.
 
 The JSX pragma is `Ura.e`, so a file that uses JSX needs `Ura` in scope. In
 `.tsx`/`.ts` files import it explicitly (`import Ura from "ura"`); in `.jsx`/`.js`
@@ -214,7 +202,7 @@ import { useNavigate } from "ura";
 
 function Menu() {
   const navigate = useNavigate();
-  return <button onclick={() => navigate("/reads")}>Reads</button>;
+  return <button onclick={() => navigate("/home")}>Home</button>;
 }
 ```
 
@@ -245,7 +233,7 @@ Ura.rmCookie("token");
 
 ## Directives
 
-**Conditionals** — `ura-if`, optional `ura-elif`, optional `ura-else`. As tags:
+**Conditionals** — `ura-if`, optional `ura-elif`, optional `ura-else`:
 
 ```tsx
 <ura-if cond={score() >= 90}>Excellent</ura-if>
@@ -253,15 +241,7 @@ Ura.rmCookie("token");
 <ura-else>Needs work</ura-else>
 ```
 
-…or as **attributes** on any element — the element itself is mounted/unmounted with the condition:
-
-```tsx
-<p ura-if={isRaining()}>Bring an umbrella</p>
-<p ura-else>Skies are clear</p>
-```
-
-**Loops** — `ura-loop` takes an array on `on` and a render function as its child. Use a stable
-`key` so reordering moves DOM and state by identity:
+**Loops** — `ura-loop` takes an array on `on` and a render function as its child:
 
 ```tsx
 <ura-loop on={items()}>
@@ -284,22 +264,10 @@ Ura.rmCookie("token");
 </>
 ```
 
-### Special tags
-
-`<get>` is a lightweight portal: it renders its children into an element that **already exists**
-in the document, selected by `by` (a CSS selector) — handy for mounting into the document `body`,
-a node from `index.html`, or anything mounted earlier.
-
-```tsx
-<get by="#sidebar">
-  <nav>…</nav>
-</get>
-```
-
 ## Keep-alive
 
 By default a route is rebuilt each time you navigate to it, so its state resets.
-Set `keepAlive: true` in the page module to cache the instance (state, DOM, and
+Export `keepAlive = true` from the page to cache the instance (state, DOM, and
 scroll) and resume it when you return:
 
 ```tsx
@@ -307,14 +275,12 @@ function Editor() {
   /* ... */
 }
 
-export default {
-  page: Editor,
-  keepAlive: true,
-};
+export const keepAlive = true;
+export default Editor;
 ```
 
 Keep-alive is opt-in per page, and the cache is LRU-bounded. Dynamic routes are
-cached per full path, so `/reads/a` and `/reads/b` keep their own state
+cached per full path, so `/posts/a` and `/posts/b` keep their own state
 independently.
 
 ## Data fetching
@@ -362,35 +328,6 @@ function Users() {
 | `npm run clear` | Remove the `out/` directory. |
 | `npm run typecheck` | Type-check the CLI scripts. |
 
-## Dev tools
-
-In development, UraJS shows a small draggable **dev orb** in the bottom-left corner. It loads
-only when `window.mode === "dev"` and is stripped from production builds, so it never ships.
-Click it to open the panel; drag it anywhere — its position is remembered.
-
-<p align="center">
-  <img src="./docs/orb-collapsed.png" alt="The UraJS dev orb" width="380">
-</p>
-
-The panel has four tabs:
-
-- **Setup** — on first run (empty `.ura/config.json`) the app waits here; fill the project config
-  in the browser instead of the terminal, and saving writes `.ura/config.json` and boots the app.
-  The other tabs stay disabled until setup is complete.
-- **Routes** — list routes, open or delete them (with a confirm), or create one (supports
-  `:param`, e.g. `blog/:id`). The create controls stay pinned while the list scrolls.
-- **Components** — scaffold a global component (`src/components/`) or one scoped to a route.
-- **Build** — run `npm run build` (optionally `--optimize`) and watch the log stream live.
-
-| Setup | Routes |
-| --- | --- |
-| ![Setup tab](./docs/orb-setup.png) | ![Routes tab](./docs/orb-routes.png) |
-| **Components** | **Build** |
-| ![Components tab](./docs/orb-components.png) | ![Build tab](./docs/orb-build.png) |
-
-Everything the orb does maps to a CLI command (`config` / `route` / `comp` / `build`) — use
-whichever you prefer.
-
 ## Configuration
 
 `.ura/config.json`:
@@ -414,9 +351,9 @@ wired up when `styling` is `Tailwind CSS`.
 ## Build and deploy
 
 `npm run build` writes a static site to `out/`: transpiled ES modules, an
-import map that resolves `ura`, your assets, and the HTML shell. With
-`--optimize`, the client is bundled and minified into `out/app.js` and the import
-map is dropped.
+import map that resolves `ura`, your assets, and prerendered HTML for each
+static route. With `--optimize`, the client is bundled and minified into
+`out/app.js` and the import map is dropped.
 
 The build also generates a `docker/` folder with a `Dockerfile`, `nginx.conf`,
 `docker-compose.yml`, and `Makefile` that serve `out/` as static files:

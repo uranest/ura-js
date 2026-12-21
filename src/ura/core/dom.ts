@@ -1,7 +1,43 @@
 import { deepEqual, svgElements } from "./utils.js";
-import { VDOM } from "./types.js";
 
 export const SVG_NS = "http://www.w3.org/2000/svg";
+
+const held = new WeakMap<Node, PropsBag>();
+
+type PropsBag = { [key: string]: any };
+
+export function isBrowser() {
+  return typeof window !== "undefined" && !(globalThis as any).__URA_SSR__;
+}
+
+export function propsOf(node: Node): PropsBag {
+  return held.get(node) || {};
+}
+
+export function liveProps(node: Node): PropsBag {
+  const known = held.get(node);
+  if (known) return known;
+  if (node.nodeType !== 1) return {};
+  return propsFromDom(node as Element);
+}
+
+function propsFromDom(dom: Element): PropsBag {
+  const props: PropsBag = {};
+  for (const attr of Array.from(dom.attributes)) {
+    if (attr.name === "class") props.className = attr.value;
+    else if (attr.name === "for") props.htmlFor = attr.value;
+    else if (attr.name === "style") props.style = attr.value;
+    else props[attr.name] = attr.value;
+  }
+  const host = dom as any;
+  if (host.value !== undefined) props.value = host.value;
+  if (host.checked !== undefined) props.checked = host.checked;
+  return props;
+}
+
+export function setProps(node: Node, props: PropsBag) {
+  held.set(node, props);
+}
 
 export function addListener(dom: any, key: string, fn: any) {
   const ev = key.slice(2).toLowerCase();
@@ -33,7 +69,9 @@ export function applyStyle(dom: any, style: any) {
 }
 
 function attrKey(key: string) {
-  return key === "className" ? "class" : key;
+  if (key === "className") return "class";
+  if (key === "htmlFor") return "for";
+  return key;
 }
 
 function asAttribute(tag: string, key: string) {
@@ -45,46 +83,50 @@ function asAttribute(tag: string, key: string) {
   );
 }
 
-export function setAttr(vdom: VDOM, key: string, value: any) {
-  const dom = vdom.dom;
-  if (key === "class") {
-    console.warn("use 'className' instead of 'class'", vdom);
-    key = "className";
-  }
-  if (asAttribute(String(vdom.tag), key)) {
+export function setAttr(dom: any, tag: string, key: string, value: any) {
+  if (key === "class") key = "className";
+  if (asAttribute(tag, key)) {
     const name = attrKey(key);
     if (value == null || value === false) dom.removeAttribute(name);
     else dom.setAttribute(name, value === true ? "" : String(value));
   } else {
     if ((key === "value" || key === "checked") && dom[key] === value) return;
+    if (value == null || value === false) {
+      if (key === "value" || key === "checked") dom[key] = key === "checked" ? false : "";
+      else if (dom[key] !== undefined) dom[key] = "";
+      else dom.removeAttribute?.(attrKey(key));
+      return;
+    }
     dom[key] = value;
   }
 }
 
-export function applyAllProps(vdom: VDOM) {
-  const props = vdom.props || {};
+export function applyAllProps(dom: any, tag: string, props: PropsBag) {
+  setProps(dom, props);
+  if (props.key != null) (dom as any)._uraKey = props.key;
   for (const key of Object.keys(props)) {
     if (key === "key") continue;
-    if (key.startsWith("on")) addListener(vdom.dom, key, props[key]);
-    else if (key === "style") applyStyle(vdom.dom, props[key]);
-    else setAttr(vdom, key, props[key]);
+    if (key.startsWith("on")) {
+      if (isBrowser()) addListener(dom, key, props[key]);
+    } else if (key === "style") applyStyle(dom, props[key]);
+    else setAttr(dom, tag, key, props[key]);
   }
 }
 
-export function patchProps(prev: VDOM, next: VDOM) {
-  const dom = prev.dom;
-  const oldProps = prev.props || {};
-  const newProps = next.props || {};
-
+export function patchHostProps(
+  dom: any,
+  tag: string,
+  oldProps: PropsBag,
+  newProps: PropsBag,
+) {
   for (const key of Object.keys(oldProps)) {
     if (key === "key" || key in newProps) continue;
-    if (key.startsWith("on")) removeListener(dom, key, oldProps[key]);
-    else if (key === "style") applyStyle(dom, null);
-    else if (dom) {
-      if (asAttribute(String(prev.tag), key)) dom.removeAttribute(attrKey(key));
-      else if (dom[key] !== undefined) dom[key] = "";
-      else dom.removeAttribute?.(key);
-    }
+    if (key.startsWith("on")) {
+      if (isBrowser()) removeListener(dom, key, oldProps[key]);
+    } else if (key === "style") applyStyle(dom, null);
+    else if (asAttribute(tag, key)) dom.removeAttribute(attrKey(key));
+    else if (dom[key] !== undefined) dom[key] = key === "checked" ? false : "";
+    else dom.removeAttribute?.(attrKey(key));
   }
 
   for (const key of Object.keys(newProps)) {
@@ -92,31 +134,156 @@ export function patchProps(prev: VDOM, next: VDOM) {
     const ov = oldProps[key];
     const nv = newProps[key];
     if (key.startsWith("on")) {
-      if (ov !== nv) {
+      if (ov !== nv && isBrowser()) {
         if (ov) removeListener(dom, key, ov);
+        if (nv) addListener(dom, key, nv);
+      } else if (isBrowser() && nv && !ov) {
         addListener(dom, key, nv);
       }
     } else if (key === "style") {
       if (!deepEqual(ov, nv)) applyStyle(dom, nv);
     } else if (ov !== nv) {
-      setAttr(prev, key, nv);
+      setAttr(dom, tag, key, nv);
     }
   }
-  prev.props = newProps;
+  setProps(dom, newProps);
+  if (newProps.key != null) (dom as any)._uraKey = newProps.key;
+  else delete (dom as any)._uraKey;
 }
 
-export function createElementDom(vdom: VDOM): boolean {
-  if (vdom.tag === "root") {
-    vdom.dom = document.getElementById("root");
-    return false;
+export function createHost(tag: string) {
+  if (svgElements.has(tag)) return document.createElementNS(SVG_NS, tag);
+  return document.createElement(tag);
+}
+
+function nodeKey(node: Node) {
+  return node.nodeType === 1 ? (node as any)._uraKey : undefined;
+}
+
+function keysMatch(a: Node, b: Node) {
+  const ka = nodeKey(a);
+  const kb = nodeKey(b);
+  if (ka == null || kb == null) return true;
+  return ka === kb;
+}
+
+function sameKind(a: Node, b: Node) {
+  if (a.nodeType !== b.nodeType) return false;
+  if (a.nodeType === 3) return true;
+  if (a.nodeType === 1)
+    return (
+      (a as Element).localName === (b as Element).localName && keysMatch(a, b)
+    );
+  return false;
+}
+
+function morphNode(oldN: Node, newN: Node): Node {
+  if (!sameKind(oldN, newN)) {
+    oldN.parentNode?.replaceChild(newN, oldN);
+    return newN;
   }
-  if (vdom.tag === "get") {
-    vdom.dom = document.querySelector(vdom.props.by);
-    return false;
+  if (oldN.nodeType === 3) {
+    if (oldN.nodeValue !== newN.nodeValue) oldN.nodeValue = newN.nodeValue;
+    return oldN;
   }
-  if (svgElements.has(vdom.tag as string))
-    vdom.dom = document.createElementNS(SVG_NS, vdom.tag as string);
-  else vdom.dom = document.createElement(vdom.tag as string);
-  applyAllProps(vdom);
-  return true;
+  const oldEl = oldN as Element;
+  const newEl = newN as Element;
+  patchHostProps(
+    oldEl,
+    oldEl.localName,
+    liveProps(oldEl),
+    propsOf(newEl),
+  );
+  morphChildren(oldEl, newEl);
+  (oldEl as any)._uraOwner = (newEl as any)._uraOwner;
+  if ((newEl as any)._uraKey != null) (oldEl as any)._uraKey = (newEl as any)._uraKey;
+  else delete (oldEl as any)._uraKey;
+  return oldEl;
+}
+
+function morphChildren(oldParent: Node, newParent: Node) {
+  const oldKids = Array.from(oldParent.childNodes);
+  const newKids = Array.from(newParent.childNodes);
+  const used = new Set<Node>();
+  const next: Node[] = [];
+
+  for (let i = 0; i < newKids.length; i++) {
+    const neu = newKids[i];
+    const key = nodeKey(neu);
+    let match: Node | undefined;
+    if (key != null) {
+      match = oldKids.find(
+        (old) => !used.has(old) && nodeKey(old) === key && sameKind(old, neu),
+      );
+    }
+    if (!match) {
+      const cand = oldKids[i];
+      if (cand && !used.has(cand) && sameKind(cand, neu)) match = cand;
+    }
+    if (!match) {
+      match = oldKids.find((old) => !used.has(old) && sameKind(old, neu));
+    }
+    if (match) {
+      used.add(match);
+      next.push(morphNode(match, neu));
+    } else next.push(neu);
+  }
+
+  for (const old of oldKids) if (!used.has(old) && old.parentNode === oldParent) oldParent.removeChild(old);
+
+  let ref: Node | null = null;
+  for (let i = next.length - 1; i >= 0; i--) {
+    const node = next[i];
+    if (node.parentNode !== oldParent || node.nextSibling !== ref)
+      oldParent.insertBefore(node, ref);
+    ref = node;
+  }
+}
+
+export function morphList(
+  parent: Node,
+  oldNodes: Node[],
+  newNodes: Node[],
+  anchor: Node | null = null,
+): Node[] {
+  const oldKids = oldNodes.filter((n) => n.parentNode === parent);
+  const used = new Set<Node>();
+  const next: Node[] = [];
+
+  for (let i = 0; i < newNodes.length; i++) {
+    const neu = newNodes[i];
+    const key = nodeKey(neu);
+    let match: Node | undefined;
+    if (key != null) {
+      match = oldKids.find(
+        (old) => !used.has(old) && nodeKey(old) === key && sameKind(old, neu),
+      );
+    }
+    if (!match) {
+      const cand = oldKids[i];
+      if (cand && !used.has(cand) && sameKind(cand, neu)) match = cand;
+    }
+    if (!match) {
+      match = oldKids.find((old) => !used.has(old) && sameKind(old, neu));
+    }
+    if (match) {
+      used.add(match);
+      next.push(morphNode(match, neu));
+    } else next.push(neu);
+  }
+
+  for (const old of oldKids) if (!used.has(old)) old.parentNode?.removeChild(old);
+
+  let ref: Node | null = anchor;
+  for (let i = next.length - 1; i >= 0; i--) {
+    const node = next[i];
+    if (node.parentNode !== parent || node.nextSibling !== ref)
+      parent.insertBefore(node, ref);
+    ref = node;
+  }
+  return next;
+}
+
+export function appendNodes(parent: Node, nodes: Node[]) {
+  for (const node of nodes) parent.appendChild(node);
 }
