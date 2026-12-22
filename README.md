@@ -380,3 +380,9 @@ Because the output is static, you can also host `out/` on any static host or CDN
 ## License
 
 MIT — see `LICENSE`. Built by Mohammed Hrima.
+
+## Ura
+
+- Compiler: [uranest/ura](https://github.com/uranest/ura)
+- Site: [uranest.github.io/website](https://uranest.github.io/website)
+- Repos: [github.com/uranest](https://github.com/uranest)
