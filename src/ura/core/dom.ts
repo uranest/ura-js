@@ -177,11 +177,55 @@ function sameKind(a: Node, b: Node) {
   return false;
 }
 
+// A component that re-renders on its own gets its children as the nodes its
+// parent built last time. After the parent's morph those built nodes are
+// detached copies: the morph kept the live nodes and only patched them. Morphing
+// the live DOM against the copies again would undo whatever happened to the
+// live nodes since, like an editor an exec mounted or a class added later.
+//
+//     morphNode(live, built)   built._uraLive = live
+//     reuse(built)             a marker that stands for the live node
+//     pair / settle            put the live node where the marker is
+//
+// reuse() is called by materialize for every DOM node passed in as a child.
+const markers = new Set<Node>();
+
+export function reuse(node: Node): Node {
+  const live = (node as any)._uraLive as Node | undefined;
+  if (!live || live === node || !live.isConnected) return node;
+  const mark = document.createComment("");
+  (mark as any)._uraUse = live;
+  markers.add(mark);
+  return mark;
+}
+
+function liveOf(node: Node): Node | undefined {
+  return (node as any)._uraUse;
+}
+
+// Put the live nodes back where their markers sit inside a new subtree.
+function settle(node: Node): Node {
+  const live = liveOf(node);
+  if (live) {
+    markers.delete(node);
+    return live;
+  }
+  if (!markers.size || node.nodeType !== 1) return node;
+  for (const mark of [...markers]) {
+    if (!node.contains(mark)) continue;
+    mark.parentNode?.replaceChild(liveOf(mark) as Node, mark);
+    markers.delete(mark);
+  }
+  return node;
+}
+
 function morphNode(oldN: Node, newN: Node): Node {
   if (!sameKind(oldN, newN)) {
-    oldN.parentNode?.replaceChild(newN, oldN);
-    return newN;
+    const fresh = settle(newN);
+    oldN.parentNode?.replaceChild(fresh, oldN);
+    return fresh;
   }
+  (newN as any)._uraLive = oldN;
   if (oldN.nodeType === 3) {
     if (oldN.nodeValue !== newN.nodeValue) oldN.nodeValue = newN.nodeValue;
     return oldN;
@@ -201,14 +245,25 @@ function morphNode(oldN: Node, newN: Node): Node {
   return oldEl;
 }
 
-function morphChildren(oldParent: Node, newParent: Node) {
-  const oldKids = Array.from(oldParent.childNodes);
-  const newKids = Array.from(newParent.childNodes);
+// Match each new node to an old one and morph it. A marker from reuse() takes
+// its live node as is; those live nodes are reserved first so no other new
+// node morphs them.
+function pair(oldKids: Node[], newKids: Node[]) {
   const used = new Set<Node>();
+  for (const neu of newKids) {
+    const live = liveOf(neu);
+    if (live) used.add(live);
+  }
   const next: Node[] = [];
 
   for (let i = 0; i < newKids.length; i++) {
     const neu = newKids[i];
+    const live = liveOf(neu);
+    if (live) {
+      markers.delete(neu);
+      next.push(live);
+      continue;
+    }
     const key = nodeKey(neu);
     let match: Node | undefined;
     if (key != null) {
@@ -226,8 +281,15 @@ function morphChildren(oldParent: Node, newParent: Node) {
     if (match) {
       used.add(match);
       next.push(morphNode(match, neu));
-    } else next.push(neu);
+    } else next.push(settle(neu));
   }
+  return { next, used };
+}
+
+function morphChildren(oldParent: Node, newParent: Node) {
+  const oldKids = Array.from(oldParent.childNodes);
+  const newKids = Array.from(newParent.childNodes);
+  const { next, used } = pair(oldKids, newKids);
 
   for (const old of oldKids) if (!used.has(old) && old.parentNode === oldParent) oldParent.removeChild(old);
 
@@ -247,32 +309,10 @@ export function morphList(
   anchor: Node | null = null,
 ): Node[] {
   const oldKids = oldNodes.filter((n) => n.parentNode === parent);
-  const used = new Set<Node>();
-  const next: Node[] = [];
-
-  for (let i = 0; i < newNodes.length; i++) {
-    const neu = newNodes[i];
-    const key = nodeKey(neu);
-    let match: Node | undefined;
-    if (key != null) {
-      match = oldKids.find(
-        (old) => !used.has(old) && nodeKey(old) === key && sameKind(old, neu),
-      );
-    }
-    if (!match) {
-      const cand = oldKids[i];
-      if (cand && !used.has(cand) && sameKind(cand, neu)) match = cand;
-    }
-    if (!match) {
-      match = oldKids.find((old) => !used.has(old) && sameKind(old, neu));
-    }
-    if (match) {
-      used.add(match);
-      next.push(morphNode(match, neu));
-    } else next.push(neu);
-  }
+  const { next, used } = pair(oldKids, newNodes);
 
   for (const old of oldKids) if (!used.has(old)) old.parentNode?.removeChild(old);
+  markers.clear();
 
   let ref: Node | null = anchor;
   for (let i = next.length - 1; i >= 0; i--) {

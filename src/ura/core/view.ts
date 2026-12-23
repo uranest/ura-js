@@ -5,6 +5,7 @@ import {
   createHost,
   isBrowser,
   morphList,
+  reuse,
 } from "./dom.js";
 
 let curr: Frame | null = null;
@@ -80,7 +81,7 @@ export function materialize(value: any): Node[] {
     } else if (isComp(item)) {
       nodes.push(...runComp(item));
     } else if (item && typeof item.nodeType === "number") {
-      nodes.push(item);
+      nodes.push(reuse(item));
     }
   }
   return nodes;
