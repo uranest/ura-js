@@ -44,7 +44,11 @@ function handleCSSUpdate(filename: string) {
   const path = stylePath(filename);
   let found = false;
   document.querySelectorAll('link[rel="stylesheet"]').forEach((link: any) => {
-    const linkUri = new URL(link.href).pathname;
+    const base =
+      (typeof location !== "undefined" && location.href) ||
+      (typeof window !== "undefined" && window.location && window.location.href) ||
+      "http://localhost/";
+    const linkUri = new URL(link.href, base).pathname;
     if (linkUri === path) {
       found = true;
       const newLink = link.cloneNode();

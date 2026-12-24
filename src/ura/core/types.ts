@@ -10,6 +10,8 @@ export type Frame = {
   props?: Props;
   children?: any;
   nodes: Node[];
+  execCleanups?: Function[];
+  holds?: Function[];
 };
 
 export type Comp = {

@@ -1,4 +1,4 @@
-{{tsIgnore}}import { State{{importExtras}} } from 'ura';
+{{tsIgnore}}import Ura from 'ura';
 
 function {{Name}}(props{{propsType}}){{vdomType}} {
   return (

@@ -1,3 +1,5 @@
+import { useState } from "./view.js";
+
 function cookieText() {
   if (typeof document === "undefined") return "";
   if (typeof document.cookie !== "string") return "";
@@ -31,4 +33,17 @@ export function rmCookie(name: string, path = "/", domain?: string) {
   document.cookie = domain
     ? `${name}=; path=${path}; domain=${domain}; expires=Thu, 01 Jan 1970 00:00:00 GMT`
     : base;
+}
+
+export function useCookie(name: string) {
+  const { value, set: setValue } = useState(getCookie(name));
+  const set = (next: string, days = 365) => {
+    setCookie(name, next, days);
+    setValue(next);
+  };
+  const remove = (path = "/", domain?: string) => {
+    rmCookie(name, path, domain);
+    setValue(null);
+  };
+  return { value, set, remove };
 }

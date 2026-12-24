@@ -1,4 +1,4 @@
-import Ura, { State } from "ura";
+import Ura, { useState } from "ura";
 import Navbar from "@/components/Navbar.js";
 import CodeBlock from "@/components/CodeBlock.js";
 import { initHomeMotion } from "@/services/motion.js";
@@ -31,9 +31,9 @@ const trust = [
 ];
 
 function Home() {
-  const [count, setCount] = State(3);
-  const [bright, setBright] = State(true);
-  const [items, setItems] = State(["Reactivity", "Routing", "Keep-alive"]);
+  const { value: count, set: setCount } = useState(3);
+  const { value: bright, set: setBright } = useState(true);
+  const { value: items, set: setItems } = useState(["Reactivity", "Routing", "Keep-alive"]);
   const shuffle = () => setItems([...items()].sort(() => Math.random() - 0.5));
 
   return (

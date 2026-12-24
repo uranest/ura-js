@@ -10,10 +10,11 @@ import {
 
 let curr: Frame | null = null;
 let conds: { cond: any }[] = [];
-let effects: Function[] = [];
+let effects: { frame: Frame | null; call: Function }[] = [];
 
 const dirty = new Set<Frame>();
 let scheduled = false;
+const unmountHooks: ((frame: Frame) => void)[] = [];
 
 export function isComp(value: any): value is Comp {
   return value && value.kind === "comp";
@@ -77,7 +78,7 @@ export function materialize(value: any): Node[] {
     ) {
       nodes.push(document.createTextNode(String(item)));
     } else if (isExec(item)) {
-      if (item.call && isBrowser()) effects.push(item.call);
+      if (item.call && isBrowser()) effects.push({ frame: curr, call: item.call });
     } else if (isComp(item)) {
       nodes.push(...runComp(item));
     } else if (item && typeof item.nodeType === "number") {
@@ -94,6 +95,7 @@ function runComp(comp: Comp): Node[] {
     const i = owner.childIndex++;
     frame = owner.kids[i];
     if (!frame || frame.func !== comp.fn) {
+      if (frame) unmountFrame(frame);
       frame = blankFrame(comp.fn);
       owner.kids[i] = frame;
     }
@@ -103,7 +105,24 @@ function runComp(comp: Comp): Node[] {
   return runFrame(frame, comp.props, comp.children);
 }
 
+function runList(list: Function[] | undefined, label: string) {
+  if (!list) return;
+  for (const fn of list) {
+    try {
+      fn();
+    } catch (error) {
+      console.error(label, error);
+    }
+  }
+  list.length = 0;
+}
+
+export function hold(frame: Frame, stop: Function) {
+  (frame.holds ||= []).push(stop);
+}
+
 export function runFrame(frame: Frame, props: any, children: any): Node[] {
+  runList(frame.execCleanups, "exec cleanup error:");
   frame.func = frame.func;
   frame.props = props || {};
   frame.children = children;
@@ -117,6 +136,9 @@ export function runFrame(frame: Frame, props: any, children: any): Node[] {
   try {
     const out = frame.func(frame.props, frame.children);
     nodes = materialize(out);
+    for (let i = frame.childIndex; i < frame.kids.length; i++) {
+      if (frame.kids[i]) unmountFrame(frame.kids[i]);
+    }
     frame.kids.length = frame.childIndex;
   } finally {
     curr = prev;
@@ -218,11 +240,14 @@ export function flushEffects() {
     effects = [];
     return;
   }
-  const fx = effects;
+  const jobs = effects;
   effects = [];
-  for (const fn of fx) {
+  for (const job of jobs) {
     try {
-      fn?.();
+      const stop = job.call?.();
+      if (typeof stop === "function" && job.frame) {
+        (job.frame.execCleanups ||= []).push(stop);
+      }
     } catch (error) {
       console.error("exec error:", error);
     }
@@ -246,17 +271,44 @@ export function display(value: any) {
   return mounted;
 }
 
-export const State = (initValue: any): [() => any, (value: any) => void] => {
-  const frame = curr as Frame;
-  const index = frame.index;
+export function currentFrame(): Frame {
+  if (!curr) throw new Error("Ura hook called outside a component");
+  return curr;
+}
+
+export function nextSlot(): { frame: Frame; index: number } {
+  const frame = currentFrame();
+  const index = frame.index++;
+  return { frame, index };
+}
+
+export function onFrameUnmount(hook: (frame: Frame) => void) {
+  unmountHooks.push(hook);
+}
+
+export function unmountFrame(frame: Frame) {
+  for (const kid of frame.kids) if (kid) unmountFrame(kid);
+  frame.kids = [];
+  runList(frame.execCleanups, "exec cleanup error:");
+  runList(frame.holds, "cleanup error:");
+  for (const hook of unmountHooks) hook(frame);
+}
+
+export function scheduleFrame(frame: Frame) {
+  scheduleRender(frame);
+}
+
+export const useState = (
+  initValue: any,
+): { value: () => any; set: (value: any) => void } => {
+  const { frame, index } = nextSlot();
   if (frame.states[index] === undefined) frame.states[index] = initValue;
-  const getter = () => frame.states[index];
-  const setter = (value: any) => {
-    frame.states[index] = value;
+  const value = () => frame.states[index];
+  const set = (next: any) => {
+    frame.states[index] = next;
     scheduleRender(frame);
   };
-  frame.index++;
-  return [getter, setter];
+  return { value, set };
 };
 
 export function resetView() {

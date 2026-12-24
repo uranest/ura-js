@@ -1,4 +1,4 @@
-{{tsIgnore}}import { State{{importExtras}} } from 'ura';
+{{tsIgnore}}import Ura from 'ura';
 
 function Layout(props{{propsType}}, children{{childrenType}}){{vdomType}} {
   return (

@@ -1,7 +1,7 @@
-{{tsIgnore}}import { State{{importExtras}} } from 'ura';
+{{tsIgnore}}import { useState{{importExtras}} } from 'ura';
 
 function {{Name}}(props{{propsType}}){{vdomType}} {
-  const [count, setCount] = State(0);
+  const { value: count, set: setCount } = useState(0);
 
   return (
     <div className="{{className}}">

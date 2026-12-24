@@ -12,7 +12,9 @@
     "build": "node ./scripts/commands/build.ts",
     "config": "node ./scripts/commands/config.ts",
     "reset": "node ./scripts/commands/reset.ts",
-    "typecheck": "tsc --noEmit -p scripts/tsconfig.json"
+    "typecheck": "tsc --noEmit -p scripts/tsconfig.json",
+    "test": "node ./scripts/commands/test.ts",
+    "test:ui": "node ./scripts/commands/test.ts --ui"
   },
   "author": "Hrima Mohammed",
   "license": "MIT",

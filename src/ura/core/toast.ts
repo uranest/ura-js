@@ -1,26 +1,34 @@
 import { isBrowser } from "./dom.js";
-import { blankFrame, rebindFrames, runFrame, State } from "./view.js";
+import { blankFrame, rebindFrames, runFrame, unmountFrame, useState } from "./view.js";
 import { e } from "./view.js";
 import type { Frame } from "./types.js";
 
-const STYLE_ID = "ura-toast-style";
+const hostStyle = {
+  position: "fixed",
+  right: "20px",
+  bottom: "20px",
+  zIndex: 9999,
+  pointerEvents: "none",
+};
+
+const toastStyle = {
+  pointerEvents: "auto",
+  maxWidth: "min(360px, calc(100vw - 40px))",
+  padding: "12px 14px",
+  borderRadius: "10px",
+  background: "#1b2430",
+  color: "#fff",
+  boxShadow: "0 10px 30px rgba(0,0,0,.18)",
+  cursor: "pointer",
+  font: "500 14px/1.4 Inter, system-ui, sans-serif",
+};
 
 let toastFrame: Frame | null = null;
 let push: ((text: string) => void) | null = null;
 let timer = 0;
 
-function paint() {
-  if (!isBrowser() || document.getElementById(STYLE_ID)) return;
-  const style = document.createElement("style");
-  style.id = STYLE_ID;
-  style.textContent =
-    ":where(.ura-toast-host){position:fixed;right:20px;bottom:20px;z-index:9999;pointer-events:none}" +
-    ":where(.ura-toast){pointer-events:auto;max-width:min(360px,calc(100vw - 40px));padding:12px 14px;border-radius:10px;background:#1b2430;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.18);cursor:pointer;font:500 14px/1.4 Inter,system-ui,sans-serif}";
-  document.head.appendChild(style);
-}
-
 function ToastHost() {
-  const [message, setMessage] = State("");
+  const { value: message, set: setMessage } = useState("");
   push = (text: string) => {
     if (timer) {
       clearTimeout(timer);
@@ -37,6 +45,7 @@ function ToastHost() {
         {
           className: "ura-toast",
           role: "status",
+          style: toastStyle,
           onclick: () => {
             if (push) push("");
           },
@@ -44,12 +53,11 @@ function ToastHost() {
         message(),
       )
     : null;
-  return e("div", { className: "ura-toast-host" }, body);
+  return e("div", { className: "ura-toast-host", style: hostStyle }, body);
 }
 
 export function mountToast() {
   if (!isBrowser() || toastFrame) return;
-  paint();
   toastFrame = blankFrame(ToastHost);
   const nodes = runFrame(toastFrame, {}, null);
   for (const node of nodes) document.body.appendChild(node);
@@ -62,6 +70,7 @@ export function resetToast() {
     timer = 0;
   }
   if (toastFrame) {
+    unmountFrame(toastFrame);
     for (const node of toastFrame.nodes) node.parentNode?.removeChild(node);
   }
   toastFrame = null;
@@ -73,5 +82,5 @@ function show(text: string) {
 }
 
 export function useToast() {
-  return show;
+  return { toast: show };
 }

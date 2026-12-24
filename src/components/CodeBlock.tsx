@@ -1,7 +1,7 @@
-import Ura, { State } from "ura";
+import Ura, { useState } from "ura";
 
 function CodeBlock(props) {
-  const [copied, setCopied] = State(false);
+  const { value: copied, set: setCopied } = useState(false);
 
   const copy = () => {
     navigator.clipboard?.writeText(props.code)?.catch(() => {});
