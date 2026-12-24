@@ -30,8 +30,10 @@ written in `.tsx`, `.ts`, `.jsx`, or `.js` — the default starter pages are Typ
 - [Routing](#routing)
 - [Pages and components](#pages-and-components)
 - [State](#state)
+- [Hooks](#hooks)
 - [Navigation](#navigation)
 - [Query params and cookies](#query-params-and-cookies)
+- [Toaster](#toaster)
 - [Directives](#directives)
 - [Keep-alive](#keep-alive)
 - [Data fetching](#data-fetching)
@@ -45,9 +47,11 @@ written in `.tsx`, `.ts`, `.jsx`, or `.js` — the default starter pages are Typ
 
 - Own JSX runtime with the `Ura.e` / `Ura.fr` pragma — `Ura.e` returns real DOM nodes.
 - Reactive `State` hook with per-instance re-renders.
+- Page logic goes through hooks: `State`, `useNavigate`, `useToast`, `useQuery`.
 - Directory-based routing, including dynamic `:param` segments.
 - Directives as tags: `ura-if` / `ura-elif` / `ura-else`, `ura-loop`, `exec`.
 - Opt-in `keep-alive` so a route keeps its state when you navigate away and back.
+- A built-in toaster: `useToast()` shows a short message above the page.
 - Server-side rendering: the first HTML already contains the page, then the browser hydrates it.
 - A small data layer: `useQuery` / `useMutation` and an `api` fetch helper.
 - Live-reloading dev server and a static build.
@@ -207,6 +211,34 @@ export default Counter;
 Each component instance has its own state, and nested component state survives
 parent re-renders.
 
+## Hooks
+
+UraJS keeps page logic in hooks. Call a hook in the component body, in the same
+order on every render. The hook returns the values and functions that the
+component uses.
+
+| Hook | Gives you |
+| --- | --- |
+| `State(initial)` | A getter and a setter for local state. |
+| `useNavigate()` | `navigate(path, params?)`. |
+| `useToast()` | `toast(text)` for a short message. |
+| `useQuery` / `useMutation` | Data loading from `src/services/query`. |
+
+```tsx
+import Ura, { State, useToast } from "ura";
+
+function Save() {
+  const [busy, setBusy] = State(false);
+  const toast = useToast();
+
+  return (
+    <button onclick={() => toast(busy() ? "Saving" : "Saved")}>
+      Save
+    </button>
+  );
+}
+```
+
 ## Navigation
 
 ```tsx
@@ -242,6 +274,21 @@ Ura.setCookie("token", "abc", 7);    // value, days (default 365)
 Ura.getCookie("token");              // "abc" | null
 Ura.rmCookie("token");
 ```
+
+## Toaster
+
+```tsx
+import Ura, { useToast } from "ura";
+
+function Save() {
+  const toast = useToast();
+  return <button onclick={() => toast("Saved")}>Save</button>;
+}
+```
+
+`useToast()` returns `toast(text)`. The toast shows one message at the bottom right. A new call replaces the current message. The toast hides after a few seconds, or when it is clicked. Pass an empty string to hide it immediately. The runtime mounts the toast once, so a route change leaves it in place.
+
+Style `.ura-toast` to match the app.
 
 ## Directives
 

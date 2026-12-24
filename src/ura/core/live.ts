@@ -1,6 +1,7 @@
 import { loadCSS } from "./utils.js";
 import { refresh, navigate, normalizePath, withBase } from "./router.js";
 import { isBrowser } from "./dom.js";
+import { mountToast } from "./toast.js";
 
 function stylePath(filename: string) {
   return withBase(normalizePath(filename));
@@ -77,6 +78,7 @@ export function setStyles(list: string[]) {
 export function start() {
   if (!isBrowser()) return;
   setEventListeners();
+  mountToast();
   // @ts-ignore
   if (window.mode !== "prod") {
     if (window.location.protocol === "http:") sync();

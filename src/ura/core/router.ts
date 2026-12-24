@@ -12,6 +12,7 @@ import {
   runFrame,
 } from "./view.js";
 import type { Frame } from "./types.js";
+import { resetToast } from "./toast.js";
 
 function loc() {
   if ((globalThis as any).__URA_SSR__) {
@@ -448,6 +449,7 @@ export function In(path: string) {
 }
 
 export function resetRuntime() {
+  resetToast();
   resetView();
   pageFrame = null;
   pageFn = null;

@@ -27,6 +27,7 @@ import {
   resetRuntime,
 } from "./core/router.js";
 import { getCookie, setCookie, rmCookie } from "./core/cookies.js";
+import { useToast } from "./core/toast.js";
 import { sync, setStyles, start } from "./core/live.js";
 
 const Ura = {
@@ -56,6 +57,7 @@ const Ura = {
   getCookie,
   setCookie,
   rmCookie,
+  useToast,
   onNavigate,
   getParams,
   setQuery,
@@ -84,6 +86,7 @@ export {
   getCookie,
   setCookie,
   rmCookie,
+  useToast,
 };
 export { Ura };
 export default Ura;
