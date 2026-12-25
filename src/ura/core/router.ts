@@ -376,6 +376,7 @@ function showRoute(fn: Function, props: Props, pattern: string, path: string) {
 
   if (
     currentPattern === pattern &&
+    currentPath === path &&
     pageFrame &&
     !KeepAlive.has(pattern)
   ) {

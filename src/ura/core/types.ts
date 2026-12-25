@@ -12,6 +12,8 @@ export type Frame = {
   nodes: Node[];
   execCleanups?: Function[];
   holds?: Function[];
+  key?: string | number;
+  scope?: string;
 };
 
 export type Comp = {

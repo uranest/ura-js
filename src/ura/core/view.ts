@@ -11,6 +11,11 @@ import {
 let curr: Frame | null = null;
 let conds: { cond: any }[] = [];
 let effects: { frame: Frame | null; call: Function }[] = [];
+let scopes: string[] = [];
+
+function scopeNow() {
+  return scopes.join("\0");
+}
 
 const dirty = new Set<Frame>();
 let scheduled = false;
@@ -90,17 +95,23 @@ export function materialize(value: any): Node[] {
 
 function runComp(comp: Comp): Node[] {
   const owner = curr;
+  const key = comp.key ?? comp.props?.key;
+  const scope = scopeNow();
   let frame: Frame;
   if (owner) {
     const i = owner.childIndex++;
     frame = owner.kids[i];
-    if (!frame || frame.func !== comp.fn) {
+    if (!frame || frame.func !== comp.fn || frame.key !== key || frame.scope !== scope) {
       if (frame) unmountFrame(frame);
       frame = blankFrame(comp.fn);
       owner.kids[i] = frame;
     }
+    frame.key = key;
+    frame.scope = scope;
   } else {
     frame = blankFrame(comp.fn);
+    frame.key = key;
+    frame.scope = scope;
   }
   return runFrame(frame, comp.props, comp.children);
 }
@@ -199,10 +210,16 @@ export function e(tag: Tag, props: any = {}, ...children: any): any {
     );
   }
 
-  const el = createHost(String(tag));
-  applyAllProps(el, String(tag), props);
-  appendNodes(el, materialize(children));
-  return el;
+  const keyed = props.key != null;
+  if (keyed) scopes.push(String(props.key));
+  try {
+    const el = createHost(String(tag));
+    applyAllProps(el, String(tag), props);
+    appendNodes(el, materialize(children));
+    return el;
+  } finally {
+    if (keyed) scopes.pop();
+  }
 }
 
 export function fr(_props: any = {}, ...children: any) {
@@ -317,4 +334,5 @@ export function resetView() {
   effects = [];
   curr = null;
   conds = [];
+  scopes = [];
 }
