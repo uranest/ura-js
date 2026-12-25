@@ -28,6 +28,7 @@
     "docker",
     "out",
     "scripts",
+    "tests",
     "ura.config.js",
     "tailwind.config.js",
     ".git",

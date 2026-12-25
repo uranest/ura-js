@@ -1,6 +1,7 @@
 import { loadCSS } from "./utils.js";
 import { refresh, navigate, normalizePath, withBase } from "./router.js";
 import { isBrowser } from "./dom.js";
+import { mountToast } from "./toast.js";
 
 function stylePath(filename: string) {
   return withBase(normalizePath(filename));
@@ -43,7 +44,11 @@ function handleCSSUpdate(filename: string) {
   const path = stylePath(filename);
   let found = false;
   document.querySelectorAll('link[rel="stylesheet"]').forEach((link: any) => {
-    const linkUri = new URL(link.href).pathname;
+    const base =
+      (typeof location !== "undefined" && location.href) ||
+      (typeof window !== "undefined" && window.location && window.location.href) ||
+      "http://localhost/";
+    const linkUri = new URL(link.href, base).pathname;
     if (linkUri === path) {
       found = true;
       const newLink = link.cloneNode();
@@ -77,6 +82,7 @@ export function setStyles(list: string[]) {
 export function start() {
   if (!isBrowser()) return;
   setEventListeners();
+  mountToast();
   // @ts-ignore
   if (window.mode !== "prod") {
     if (window.location.protocol === "http:") sync();

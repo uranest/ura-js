@@ -10,8 +10,11 @@ import {
   rerender,
   resetView,
   runFrame,
+  unmountFrame,
+  useState,
 } from "./view.js";
 import type { Frame } from "./types.js";
+import { resetToast } from "./toast.js";
 
 function loc() {
   if ((globalThis as any).__URA_SSR__) {
@@ -287,6 +290,15 @@ export function setQuery(key: string, value: any) {
   window.history.replaceState({}, "", `${url.pathname}?${urlParams}`);
 }
 
+export function useParams() {
+  const { value, set: setParams } = useState(getParams());
+  const set = (key: string, next: any) => {
+    setQuery(key, next);
+    setParams(getParams());
+  };
+  return { value, set };
+}
+
 const KeepAlive = new Set<string>();
 
 export function setKeepAlive(map: { [path: string]: any }) {
@@ -312,8 +324,10 @@ function cachePut(key: string, entry: CacheEntry) {
     const evicted = routeCache.order.shift()!;
     const evictedEntry = routeCache.map.get(evicted);
     routeCache.map.delete(evicted);
-    if (evictedEntry)
+    if (evictedEntry) {
+      unmountFrame(evictedEntry.frame);
       for (const node of evictedEntry.nodes) node.parentNode?.removeChild(node);
+    }
   }
 }
 
@@ -362,6 +376,7 @@ function showRoute(fn: Function, props: Props, pattern: string, path: string) {
 
   if (
     currentPattern === pattern &&
+    currentPath === path &&
     pageFrame &&
     !KeepAlive.has(pattern)
   ) {
@@ -385,6 +400,7 @@ function showRoute(fn: Function, props: Props, pattern: string, path: string) {
       for (const node of pageFrame.nodes) node.parentNode?.removeChild(node);
       cachePut(currentPath, { frame: pageFrame, nodes: pageFrame.nodes });
     } else {
+      unmountFrame(pageFrame);
       for (const node of pageFrame.nodes) node.parentNode?.removeChild(node);
     }
   }
@@ -437,7 +453,9 @@ export function navigate(route: string, params: Record<string, any> = {}) {
   return refresh();
 }
 
-export const useNavigate = () => navigate;
+export function useNavigate() {
+  return { navigate };
+}
 
 export function getCurrentRoute() {
   return normalizePath(loc().pathname || "*");
@@ -447,7 +465,47 @@ export function In(path: string) {
   return normalizePath(path) === getCurrentRoute();
 }
 
+export function useRoute() {
+  return { path: getCurrentRoute() };
+}
+
+export function useRouteParams() {
+  return { params: getRouteParams() };
+}
+
+export function useIn(path: string) {
+  return { match: In(path) };
+}
+
+export function useOnNavigate(callback: Function) {
+  onNavigate(callback);
+  return {
+    stop: () => {
+      if (navigate_handler === callback) navigate_handler = null;
+    },
+  };
+}
+
+export function useRefresh() {
+  return { refresh };
+}
+
+export function useLocation() {
+  const url = loc();
+  return {
+    path: getCurrentRoute(),
+    search: url.search || "",
+    href: url.href || "",
+  };
+}
+
+export function useSearchParams() {
+  return useParams();
+}
+
 export function resetRuntime() {
+  resetToast();
+  if (pageFrame) unmountFrame(pageFrame);
   resetView();
   pageFrame = null;
   pageFn = null;

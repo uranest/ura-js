@@ -1,11 +1,11 @@
-import Ura, { useNavigate } from "ura";
+import Ura, { useNavigate, useRoute } from "ura";
 import { initMotion } from "@/services/motion.js";
 
 const GITHUB = "https://github.com/mohammedhrima/UraJS";
 
 function Navbar() {
-  const navigate = useNavigate();
-  const path = Ura.getCurrentRoute();
+  const { navigate } = useNavigate();
+  const { path } = useRoute();
   const cine = path === "/" || path === "/home";
   return (
     <>

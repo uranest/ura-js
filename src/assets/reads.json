@@ -4,7 +4,7 @@
     "title": "Building a framework from scratch",
     "minutes": 4,
     "excerpt": "What you learn when there is no library to lean on.",
-    "body": "UraJS has no virtual-DOM dependency. Components are plain functions; the runtime creates real DOM nodes, and a State setter re-runs that component and swaps its nodes. Understanding every line is the whole point — nothing is hidden behind a black box you did not write."
+    "body": "UraJS has no virtual-DOM dependency. Components are plain functions; the runtime creates real DOM nodes, and a useState setter re-runs that component and swaps its nodes. Understanding every line is the whole point — nothing is hidden behind a black box you did not write."
   },
   {
     "slug": "keyed-lists",

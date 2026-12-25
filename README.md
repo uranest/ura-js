@@ -16,7 +16,7 @@
 ---
 
 UraJS is a single-page application framework written from the ground up. It has
-its own JSX runtime (no React), a reactive `State` hook, real DOM rendering,
+its own JSX runtime (no React), a reactive `useState` hook, real DOM rendering,
 file-system routing, server-side rendering, live reload in development, and a
 static build that deploys behind any web server. Pages and components can be
 written in `.tsx`, `.ts`, `.jsx`, or `.js` — the default starter pages are TypeScript.
@@ -30,8 +30,12 @@ written in `.tsx`, `.ts`, `.jsx`, or `.js` — the default starter pages are Typ
 - [Routing](#routing)
 - [Pages and components](#pages-and-components)
 - [State](#state)
+- [Hooks](#hooks)
 - [Navigation](#navigation)
 - [Query params and cookies](#query-params-and-cookies)
+- [Toaster](#toaster)
+- [Forms, context, and stores](#forms-context-and-stores)
+- [Testing](#testing)
 - [Directives](#directives)
 - [Keep-alive](#keep-alive)
 - [Data fetching](#data-fetching)
@@ -44,12 +48,14 @@ written in `.tsx`, `.ts`, `.jsx`, or `.js` — the default starter pages are Typ
 ## Features
 
 - Own JSX runtime with the `Ura.e` / `Ura.fr` pragma — `Ura.e` returns real DOM nodes.
-- Reactive `State` hook with per-instance re-renders.
+- Reactive `useState` hook with per-instance re-renders.
+- Page logic goes through hooks: `useState`, `useForm`, `useContext`, `useStore`, `useQuery`, and the rest of the hook table.
 - Directory-based routing, including dynamic `:param` segments.
 - Directives as tags: `ura-if` / `ura-elif` / `ura-else`, `ura-loop`, `exec`.
 - Opt-in `keep-alive` so a route keeps its state when you navigate away and back.
+- A built-in toaster: `useToast()` shows a short message above the page.
 - Server-side rendering: the first HTML already contains the page, then the browser hydrates it.
-- A small data layer: `useQuery` / `useMutation` and an `api` fetch helper.
+- A small data layer: `useQuery` / `useMutation` and `api` from `"ura"`.
 - Live-reloading dev server and a static build.
 
 ## Demo
@@ -58,7 +64,7 @@ The starter ships one home page. The stage on that page is the live runtime.
 
 | Page | Story | Shows |
 | --- | --- | --- |
-| `/home` | Meet UraJS | `State`, conditions, keyed loops, navigation, reveal-on-scroll via `exec` |
+| `/home` | Meet UraJS | `useState`, conditions, keyed loops, navigation, reveal-on-scroll via `exec` |
 
 ## Quick start
 
@@ -94,9 +100,10 @@ Relative imports still work. Keep the `.js` suffix, same as other UraJS imports.
 src/
   pages/        directory routes (each folder with a page file is a route)
     home/page.tsx
+    home/hooks.ts
   components/   reusable components
-  services/     app code: api helper, data hooks, plain data
-  ura/          the framework runtime (code.tsx, types.ts, utils.ts)
+  services/     app data hooks and plain data
+  ura/          the framework runtime, including api, useForm, and Field
   assets/       static files copied as-is
   index.html    HTML shell (mounts into <div id="root">)
   layout.css    global styles
@@ -185,18 +192,18 @@ convenience that wires both `mouseover` and `mouseout`.
 
 ## State
 
-`State(initial)` returns a getter and a setter. Read with the getter, update
-with the setter — the component re-renders.
+`useState(initial)` returns an object. Read with `value`, update with `set` —
+the component re-renders.
 
 ```tsx
-import Ura, { State } from "ura";
+import Ura, { useState } from "ura";
 
 function Counter() {
-  const [count, setCount] = State(0);
+  const { value, set } = useState(0);
 
   return (
-    <button onclick={() => setCount(count() + 1)}>
-      Clicked {count()} times
+    <button onclick={() => set(value() + 1)}>
+      Clicked {value()} times
     </button>
   );
 }
@@ -207,41 +214,155 @@ export default Counter;
 Each component instance has its own state, and nested component state survives
 parent re-renders.
 
+## Hooks
+
+UraJS keeps page logic in hooks. Put a page hook in `hooks.ts` next to the page.
+Call a hook in the component body, in the same order on every render. A hook
+returns an object, so the component reads it with `const { ... } = useSomething()`.
+
+| Hook | Gives you |
+| --- | --- |
+| `useState(initial)` | `{ value, set }` for local state. |
+| `useRef(initial)` | `{ ref }` with `ref.current`. |
+| `useNavigate()` | `{ navigate }`. |
+| `useRefresh()` | `{ refresh }`. |
+| `useRoute()` | `{ path }`. |
+| `useLocation()` | `{ path, search, href }`. |
+| `useRouteParams()` | `{ params }` for `:id` segments. |
+| `useIn(path)` | `{ match }`. |
+| `useOnNavigate(cb)` | `{ stop }`. |
+| `useParams()` / `useSearchParams()` | `{ value, set }` for `?key=`. |
+| `useCookie(name)` | `{ value, set, remove }`. |
+| `useToast()` | `{ toast }`. |
+| `useForm(fields)` | `{ form, values, errors, set, submit, reset }`. Each field has `type`, `value()`, and `set`. |
+| `Field` | Binds one form field. Types: text, email, password, number, checkbox, select, date, textarea, file. |
+| `api.upload(path, form)` | POST a `FormData` body. The browser sets the multipart boundary. |
+| `useContext(ctx)` | `{ value }`. |
+| `useStore(store)` | `{ state, set }`, or `{ value }` with a selector. |
+| `useQuery` / `useMutation` / `useQueryClient` | Data loading. `data`, `error`, and `loading` are getters. |
+
+```tsx
+import Ura, { useState, useToast } from "ura";
+
+function Save() {
+  const { value: busy } = useState(false);
+  const { toast } = useToast();
+
+  return (
+    <button onclick={() => toast(busy() ? "Saving" : "Saved")}>
+      Save
+    </button>
+  );
+}
+```
+
 ## Navigation
 
 ```tsx
 import { useNavigate } from "ura";
 
 function Menu() {
-  const navigate = useNavigate();
+  const { navigate } = useNavigate();
   return <button onclick={() => navigate("/home")}>Home</button>;
 }
 ```
 
-- `useNavigate()` returns a `navigate(path, params?)` function. Passing `params`
+- `useNavigate()` returns `{ navigate }`. Passing `params` to `navigate(path, params?)`
   appends them as a query string.
-- `navigate` is also available directly: `import { navigate } from "ura"`.
-- `In(path)` returns whether a path is the current route (useful for active nav
-  links): `import { In } from "ura"`.
-- `onNavigate(cb)` registers a callback that runs on every navigation;
-  `getCurrentRoute()` returns the current path and `getRouteParams()` the matched `:params`.
+- `useIn(path)` returns `{ match }`.
+- `useOnNavigate(cb)` runs `cb` on every navigation.
+- `useRoute()` returns `{ path }`. `useRouteParams()` returns `{ params }`.
+- `useRefresh()` returns `{ refresh }`.
 
 ## Query params and cookies
 
 ```tsx
-import { getParams, setQuery } from "ura";
+import Ura, { useParams } from "ura";
 
-const q = getParams().q || "";       // read ?q=...
-setQuery("q", "hello");              // set ?q=hello (null to remove)
+function Search() {
+  const { value: params, set: setQuery } = useParams();
+  const q = params().q || "";
+  return <button onclick={() => setQuery("q", "hello")}>{q}</button>;
+}
 ```
 
 ```tsx
-import Ura from "ura";
+import Ura, { useCookie } from "ura";
 
-Ura.setCookie("token", "abc", 7);    // value, days (default 365)
-Ura.getCookie("token");              // "abc" | null
-Ura.rmCookie("token");
+function Session() {
+  const { value: token, set: setToken } = useCookie("token");
+  return (
+    <button onclick={() => setToken("abc", 7)}>
+      {token() || "Sign in"}
+    </button>
+  );
+}
 ```
+
+## Toaster
+
+```tsx
+import Ura, { useToast } from "ura";
+
+function Save() {
+  const { toast } = useToast();
+  return <button onclick={() => toast("Saved")}>Save</button>;
+}
+```
+
+`useToast()` returns `{ toast }`. The toast shows one message at the bottom right. A new call replaces the current message. The toast hides after a few seconds, or when it is clicked. Pass an empty string to hide it immediately. The runtime mounts the toast once, so a route change leaves it in place.
+
+The toast uses a React-style `style` object.
+
+## Forms, context, and stores
+
+```tsx
+import Ura, { Field, createContext, createStore, useContext, useForm, useStore } from "ura";
+
+const Theme = createContext("light");
+const session = createStore({ name: "guest" });
+
+function Account() {
+  const { value: theme } = useContext(Theme);
+  const { state, set } = useStore(session);
+  const { form, submit, errors } = useForm({
+    email: { type: "email", value: "", required: true },
+  });
+
+  return (
+    <Theme value="dark">
+      <form onsubmit={submit((values) => set({ name: values.email }))}>
+        <Field of={form.email} />
+        <span>{errors().email || state().name || theme}</span>
+        <button type="submit">Save</button>
+      </form>
+    </Theme>
+  );
+}
+```
+
+Use a store for app-wide state. Use context only for a value that belongs to one subtree. `useStore(store, select)` returns `{ value }`.
+
+Derived values are normal expressions. After-DOM work belongs in `<exec>`, not in an effect hook.
+
+## Testing
+
+```bash
+npm test       # headless clicks in linkedom
+npm run test:ui
+```
+
+Put tests in `tests/`. A page test receives a small driver:
+
+```ts
+export default async function test(page) {
+  await page.open("/home");
+  await page.click(".live-count .btn:not(.ghost)");
+  await page.see("4");
+}
+```
+
+`page` can `open`, `click`, `fill`, `text`, and `see`. `npm test` runs those clicks in linkedom, with no browser window. `npm run test:ui` opens one Chrome window and drives the same tests through the DevTools protocol. Files named `*.runtime.test.ts` always run headlessly.
 
 ## Directives
 
@@ -261,10 +382,14 @@ Ura.rmCookie("token");
 </ura-loop>
 ```
 
-**Side effects** — `exec` runs a function after the surrounding markup is in the DOM:
+**Side effects** — `exec` runs a function after the surrounding markup is in the DOM. If that function returns another function, Ura calls it before the next run and when the component leaves:
 
 ```tsx
-<exec call={() => (document.title = "UraJS")} />
+<exec call={() => {
+  document.title = "UraJS";
+  const id = setInterval(() => {}, 1000);
+  return () => clearInterval(id);
+}} />
 ```
 
 **Fragments** group siblings without a wrapper element:
@@ -297,12 +422,10 @@ independently.
 
 ## Data fetching
 
-A minimal data layer lives in `src/services`.
+A minimal data layer lives in the runtime. `api` and the query hooks are exported from `"ura"`. `src/services/query` re-exports the query hooks.
 
 ```tsx
-import Ura, { State } from "ura";
-import { useQuery, useMutation } from "@/services/query.js";
-import api from "@/services/api.js";
+import Ura, { api, useQuery, useMutation } from "ura";
 
 function Users() {
   const { data, loading, error, refetch } = useQuery("users", () =>
@@ -321,10 +444,10 @@ function Users() {
 }
 ```
 
-- `useQuery(key, fetcher)` returns `{ data, error, loading, refetch }`, caches by
-  key, and revalidates in the background.
-- `useMutation(fn)` returns `{ data, error, loading, mutate }`.
-- `api` is a small `fetch` wrapper: `get`, `post`, `put`, `patch`, `del`.
+- `useQuery(key, fetcher)` returns `{ data, error, loading, refetch }`. Read `data()`, `error()`, and `loading()`. The result is cached by key.
+- `useMutation(fn)` returns `{ data, error, loading, mutate }`, with the same getters.
+- `api` is the runtime `fetch` helper: `get`, `post`, `put`, `patch`, `del`. Failed responses throw `ApiErr`.
+- `setApi({ base, credentials })` sets the API root. The base may be a string or a function.
 
 ## CLI
 
@@ -339,6 +462,8 @@ function Users() {
 | `npm run reset` | Reset generated state. |
 | `npm run clear` | Remove the `out/` directory. |
 | `npm run typecheck` | Type-check the CLI scripts. |
+| `npm test` | Run UI click tests headlessly. |
+| `npm run test:ui` | Run the same click tests in one Chrome window. |
 
 ## Configuration
 
