@@ -1,11 +1,19 @@
-import { join, resolve, sep } from "node:path";
-import { existsSync, rmSync } from "node:fs";
+import { resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ensureConfig, config } from "../core/config.ts";
-import { ensureDirs, pagesDir, createFile } from "../core/paths.ts";
-import { updateRoutes } from "../core/routes.ts";
-import { generatePage, generateStyle } from "../core/scaffold.ts";
-import { ura } from "../core/logger.ts";
+import {
+  at,
+  config,
+  createFile,
+  ensureConfig,
+  ensureDirs,
+  exists,
+  generatePage,
+  generateStyle,
+  pagesDir,
+  rm,
+  updateRoutes,
+  ura,
+} from "../core/index.ts";
 
 const RESERVED = new Set(["components", "assets", "main", "tailwind", "ura"]);
 
@@ -28,11 +36,11 @@ export function createRoute(name: string): { ok: boolean; error?: string } {
     return { ok: false, error: "reserved segment" };
   }
   const ext = config.typescript === "enable" ? "tsx" : "jsx";
-  createFile(join(pagesDir, ...segs, `page.${ext}`), generatePage(folder));
+  createFile(at(pagesDir, ...segs, `page.${ext}`), generatePage(folder));
   if (config.styling !== "Tailwind CSS") {
     const styleExt = config.styling === "SCSS" ? "scss" : "css";
     createFile(
-      join(pagesDir, ...segs, `page.${styleExt}`),
+      at(pagesDir, ...segs, `page.${styleExt}`),
       generateStyle(folder, "page"),
     );
   }
@@ -47,8 +55,8 @@ export function deleteRoute(name: string): { ok: boolean; error?: string } {
   const target = resolve(pagesDir, ...segs);
   if (target === base || !target.startsWith(base + sep))
     return { ok: false, error: "route outside src/pages" };
-  if (!existsSync(target)) return { ok: false, error: "route not found" };
-  rmSync(target, { recursive: true, force: true });
+  if (!exists(target)) return { ok: false, error: "route not found" };
+  rm(target);
   updateRoutes();
   return { ok: true };
 }

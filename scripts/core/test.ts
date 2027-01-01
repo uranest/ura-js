@@ -1,3 +1,6 @@
+
+
+// --- test-page.ts ---
 export type TestPage = {
   open: (path: string) => Promise<void>;
   click: (selector: string) => Promise<void>;

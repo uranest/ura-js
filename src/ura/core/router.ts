@@ -1,20 +1,20 @@
-import { Props } from "./types.js";
-import { e } from "./view.js";
 import {
   blankFrame,
   display,
+  e,
   flushEffects,
   materialize,
   mountNodes,
   rebindFrames,
+  rememberIslands,
   rerender,
   resetView,
   runFrame,
   unmountFrame,
   useState,
 } from "./view.js";
-import type { Frame } from "./types.js";
-import { resetToast } from "./toast.js";
+import type { Frame, Props } from "./view.js";
+import { resetToast, t } from "./hooks.js";
 
 function loc() {
   if ((globalThis as any).__URA_SSR__) {
@@ -29,99 +29,32 @@ function loc() {
 }
 
 function ErrorPage(props: any) {
-  const brand = "#007acc";
   return e(
     "div",
-    {
-      style: {
-        minHeight: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: "18px",
-        padding: "24px",
-        textAlign: "center",
-        background:
-          "radial-gradient(900px 500px at 50% -10%, #16243a 0%, #0f0e17 60%)",
-        color: "#e6e4f0",
-        fontFamily:
-          "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-      },
-    },
-    e(
-      "div",
-      {
-        style: {
-          fontSize: "clamp(72px, 18vw, 170px)",
-          fontWeight: "800",
-          lineHeight: "1",
-          letterSpacing: "-4px",
-          color: brand,
-          textShadow: `0 8px 40px ${brand}55`,
-        },
-      },
-      "404",
-    ),
-    e(
-      "h1",
-      {
-        style: {
-          fontSize: "clamp(20px, 4vw, 30px)",
-          fontWeight: "700",
-          margin: "0",
-        },
-      },
-      "Page not found",
-    ),
-    e(
-      "p",
-      {
-        style: {
-          margin: "0",
-          maxWidth: "440px",
-          lineHeight: "1.6",
-          color: "#9b97b3",
-        },
-      },
-      "No route matches ",
-      e(
-        "code",
-        {
-          style: {
-            background: "#1a1825",
-            border: "1px solid #2e2b3d",
-            borderRadius: "6px",
-            padding: "2px 8px",
-            color: brand,
-            fontFamily: "ui-monospace, Menlo, monospace",
-          },
-        },
-        props.message,
-      ),
-    ),
+    { className: "ura-missing" },
+    e("div", { className: "ura-missing-code" }, "404"),
+    e("h1", {}, t("ura.notFound")),
+    e("p", {}, t("ura.noRoute") + " ", e("code", {}, props.message)),
     e(
       "a",
       {
+        className: "ura-btn",
+        "data-variant": "solid",
+        "data-tone": "primary",
         onclick: () => navigate("/"),
-        style: {
-          marginTop: "6px",
-          cursor: "pointer",
-          background: brand,
-          color: "#fff",
-          padding: "11px 22px",
-          borderRadius: "10px",
-          fontWeight: "600",
-          boxShadow: `0 8px 24px ${brand}40`,
-        },
       },
-      "Back home",
+      t("ura.backHome"),
     ),
   );
 }
 
-export const Routes: { [path: string]: Function } = {};
+export const Routes: { [path: string]: any } = {};
 let Layout: Function | null = null;
+let refreshSeq = 0;
+
+function isLoader(value: any): value is { load: () => Promise<any> } {
+  return Boolean(value && typeof value.load === "function" && typeof value !== "function");
+}
 
 export function setLayout(fn: Function | null) {
   Layout = fn;
@@ -151,7 +84,7 @@ export function setRoute(path: string, call: Function) {
 }
 
 export function matchRoute(path: string): {
-  fn: Function;
+  fn: any;
   params: Record<string, string>;
   pattern: string;
 } {
@@ -177,6 +110,24 @@ export function matchRoute(path: string): {
     if (ok) return { fn: Routes[pattern], params, pattern };
   }
   return { fn: Routes["*"], params: {}, pattern: "*" };
+}
+
+async function resolvePage(entry: any, pattern: string): Promise<Function> {
+  if (!isLoader(entry)) return entry as Function;
+  const mod = await entry.load();
+  const { component, keepAlive, title } = normalizePage(mod);
+  if (typeof component !== "function") return Routes["*"];
+  for (const key of Object.keys(Routes)) {
+    if (Routes[key] !== entry) continue;
+    Routes[key] = component;
+    if (keepAlive) KeepAlive.add(key);
+    if (title != null) Titles[key] = title;
+  }
+  if (pattern === "/404" || Routes["/404"] === component) {
+    Routes["*"] = component;
+    if (title != null) Titles["*"] = title;
+  }
+  return component;
 }
 
 export function getRoute(path = loc().pathname) {
@@ -218,9 +169,14 @@ export function setRoutes(currRoutes: { [path: string]: any }) {
   KeepAlive.clear();
   for (const k of Object.keys(Titles)) delete Titles[k];
   for (const key of Object.keys(currRoutes)) {
-    const { component, keepAlive, title } = normalizePage(currRoutes[key]);
-    if (typeof component !== "function") continue;
+    const value = currRoutes[key];
     const path = key === "/" ? "/" : cleanPath(key);
+    if (isLoader(value)) {
+      Routes[path] = value;
+      continue;
+    }
+    const { component, keepAlive, title } = normalizePage(value);
+    if (typeof component !== "function") continue;
     Routes[path] = component;
     if (keepAlive) KeepAlive.add(path);
     if (title != null) Titles[path] = title;
@@ -433,13 +389,36 @@ function showRoute(fn: Function, props: Props, pattern: string, path: string) {
   flushEffects();
 }
 
-export function refresh(extra: any = null) {
+async function fetchIslands(path: string) {
+  if ((globalThis as any).__URA_SSR__) return;
+  if (typeof document === "undefined") return;
+  if (document.querySelector("[data-ura-server]")) {
+    rememberIslands(document);
+    return;
+  }
+  if (typeof fetch !== "function") return;
+  try {
+    const res = await fetch(withBase(path), { credentials: "same-origin" });
+    const html = await res.text();
+    const parsed = new DOMParser().parseFromString(html, "text/html");
+    rememberIslands(parsed);
+  } catch {
+    rememberIslands(document);
+  }
+}
+
+export async function refresh(extra: any = null) {
+  const seq = ++refreshSeq;
   if (navigate_handler) navigate_handler();
   const path = normalizePath(loc().pathname || "*");
-  const { fn, params: routeParams, pattern } = matchRoute(path);
-  const props = { ...routeParams, ...getParams(), ...(extra || {}) };
-  applyTitle(pattern, props);
-  showRoute(fn, props, pattern, path);
+  await fetchIslands(path);
+  if (seq !== refreshSeq) return;
+  const matched = matchRoute(path);
+  const fn = await resolvePage(matched.fn, matched.pattern);
+  if (seq !== refreshSeq) return;
+  const props = { ...matched.params, ...getParams(), ...(extra || {}) };
+  applyTitle(matched.pattern, props);
+  showRoute(fn, props, matched.pattern, path);
 }
 
 export function navigate(route: string, params: Record<string, any> = {}) {
@@ -518,7 +497,7 @@ export function resetRuntime() {
   if (root) clearRoot(root);
 }
 
-export function renderHtml(path: string, search = "") {
+export async function renderHtml(path: string, search = "") {
   (globalThis as any).__URA_PATH__ = path;
   (globalThis as any).__URA_SEARCH__ = search.startsWith("?")
     ? search
@@ -526,7 +505,7 @@ export function renderHtml(path: string, search = "") {
       ? "?" + search
       : "";
   resetRuntime();
-  refresh();
+  await refresh();
   const root = rootDom();
   return {
     html: root ? root.innerHTML : "",
@@ -534,4 +513,3 @@ export function renderHtml(path: string, search = "") {
   };
 }
 
-export { display, materialize };

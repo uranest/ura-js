@@ -1,15 +1,30 @@
-export default async function test(page: {
-  open: (path: string) => Promise<void>;
-  click: (selector: string) => Promise<void>;
-  text: (selector?: string) => Promise<string>;
-  see: (value: string) => Promise<void>;
-}) {
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import Ura from "ura";
+
+export default async function test(page) {
   await page.open("/home");
   await page.see("Real DOM");
-  const before = await page.text(".live-count .big");
-  await page.click(".live-count .btn:not(.ghost)");
-  const after = await page.text(".live-count .big");
+  const before = await page.text(".patch-tile.is-picked .tile-n");
+  await page.click(".patch-run");
+  const after = await page.text(".patch-tile.is-picked .tile-n");
   if (Number(after) !== Number(before) + 1) {
-    throw new Error(`counter stayed at ${before} after click`);
+    throw new Error(`picked tile stayed at ${before} after patch`);
+  }
+
+  const root = document.getElementById("root");
+  if (!root) throw new Error("missing #root");
+  const html = root.innerHTML;
+  Ura.resetRuntime();
+  root.innerHTML = html;
+  const router = await import(
+    pathToFileURL(join(process.cwd(), "out", "ura", "core", "router.js")).href
+  );
+  await router.refresh();
+  const start = await page.text(".patch-tile.is-picked .tile-n");
+  await page.click(".patch-run");
+  const hydrated = await page.text(".patch-tile.is-picked .tile-n");
+  if (Number(hydrated) !== Number(start) + 1) {
+    throw new Error(`hydrated tile stayed at ${start} after patch`);
   }
 }

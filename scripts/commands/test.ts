@@ -1,54 +1,75 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { extname, join, relative } from "node:path";
+import { extname, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { register } from "node:module";
 import ts from "typescript";
-import { loadConfig, config } from "../core/config.ts";
-import { ensureDirs, output, outEntry, root, source } from "../core/paths.ts";
-import { handleCopy } from "../core/pipeline.ts";
-import { updateRoutes } from "../core/routes.ts";
-import { handleTailwind } from "../core/styles.ts";
-import { syncEntry } from "../core/server.ts";
-import { ura } from "../core/logger.ts";
-import { assertSee, type TestFn, type TestPage } from "../core/test-page.ts";
+import {
+  assertSee,
+  at,
+  config,
+  emptyDir,
+  ensureDirs,
+  exists,
+  handleCopy,
+  handleTailwind,
+  isDir,
+  loadConfig,
+  mimeType,
+  outEntry,
+  output,
+  pruneClientOut,
+  read,
+  readBuf,
+  resetTranspileCache,
+  rm,
+  root,
+  source,
+  syncEntry,
+  updateRoutes,
+  ura,
+  walkFiles,
+  write,
+  writeShell,
+  type TestFn,
+  type TestPage,
+} from "../core/index.ts";
 
 const ui = process.argv.includes("--ui");
-const testsDir = join(root, "tests");
+const testsDir = at(root, "tests");
 
-function walk(dir: string, out: string[] = []) {
-  if (!existsSync(dir)) return out;
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) walk(full, out);
-    else if (/\.(test|runtime\.test)\.(ts|js|mjs)$/.test(entry.name)) out.push(full);
-  }
-  return out;
+function tests() {
+  return walkFiles(testsDir, (name) => /\.(test|runtime\.test)\.(ts|js|mjs)$/.test(name));
 }
 
 async function compileApp() {
   ensureDirs();
+  emptyDir(output);
   loadConfig();
   if (config.dirRouting === "enable") updateRoutes();
+  resetTranspileCache();
   await handleCopy(source);
-  if (config.dirRouting === "enable") syncEntry();
+  writeShell("prod");
+  pruneClientOut();
+  if (config.dirRouting === "enable") {
+    updateRoutes();
+    syncEntry();
+  }
   await handleTailwind();
 }
 
 async function loadTest(file: string): Promise<TestFn> {
-  const sourceText = readFileSync(file, "utf8");
+  const sourceText = read(file);
   const code = file.endsWith(".ts")
     ? ts.transpileModule(sourceText, {
         compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
         fileName: file,
       }).outputText
     : sourceText;
-  const tmp = join(output, ".ura-test", relative(testsDir, file).replace(/\.ts$/, ".js"));
-  const { mkdirSync, writeFileSync } = await import("node:fs");
-  mkdirSync(join(tmp, ".."), { recursive: true });
-  writeFileSync(tmp, code);
+  const tmp = at(output, ".ura-test", relative(testsDir, file).replace(/\.ts$/, ".js"));
+  write(tmp, code);
   const mod = await import(pathToFileURL(tmp).href + "?t=" + Date.now());
   if (typeof mod.default !== "function") throw new Error(`${relative(root, file)} must export a default test function`);
   return mod.default;
@@ -61,7 +82,7 @@ async function settle() {
 
 async function headlessPage(): Promise<TestPage & { close: () => void }> {
   const { parseHTML } = await import("linkedom");
-  const html = readFileSync(join(output, "index.html"), "utf8")
+  const html = read(output, "index.html")
     .replace('window.mode = "dev"', 'window.mode = "prod"')
     .replace("<head>", '<head><base href="http://localhost/">');
   const { document, window } = parseHTML(html);
@@ -100,10 +121,10 @@ async function headlessPage(): Promise<TestPage & { close: () => void }> {
   (globalThis as any).history = window.history;
   (globalThis as any).__URA_SSR__ = false;
 
-  process.env.URA_CODE = join(output, "ura", "code.js");
+  process.env.URA_CODE = at(output, "ura", "code.js");
   register("../core/ura-hooks.mjs", import.meta.url);
   await import(pathToFileURL(outEntry).href + "?test=" + Date.now());
-  const Ura = (await import(pathToFileURL(join(output, "ura", "code.js")).href)).default;
+  const Ura = (await import(pathToFileURL(at(output, "ura", "code.js")).href)).default;
 
   const open = async (path: string) => {
     applyPath(path);
@@ -114,8 +135,8 @@ async function headlessPage(): Promise<TestPage & { close: () => void }> {
     }
     Ura.resetRuntime();
     document.getElementById("root")!.innerHTML = "";
-    const refresh = (await import(pathToFileURL(join(output, "ura", "core", "router.js")).href)).refresh;
-    if (typeof refresh === "function") refresh();
+    const refresh = (await import(pathToFileURL(at(output, "ura", "core", "router.js")).href)).refresh;
+    if (typeof refresh === "function") await refresh();
     else Ura.start();
     await settle();
   };
@@ -146,33 +167,23 @@ async function headlessPage(): Promise<TestPage & { close: () => void }> {
   };
 }
 
-function mime(file: string) {
-  const ext = extname(file);
-  if (ext === ".js") return "text/javascript";
-  if (ext === ".css") return "text/css";
-  if (ext === ".html") return "text/html";
-  if (ext === ".svg") return "image/svg+xml";
-  if (ext === ".json") return "application/json";
-  return "application/octet-stream";
-}
-
 async function serveOut() {
   const server = createServer((req, res) => {
     const url = decodeURIComponent((req.url || "/").split("?")[0]);
-    let file = join(output, url === "/" ? "index.html" : url);
-    if (!extname(file) || !existsSync(file) || statSync(file).isDirectory()) {
-      file = join(output, "index.html");
+    let file = at(output, url === "/" ? "index.html" : url.replace(/^\//, ""));
+    if (!extname(file) || !exists(file) || isDir(file)) {
+      file = at(output, "index.html");
     }
-    if (!file.startsWith(output) || !existsSync(file)) {
+    if (!file.startsWith(output) || !exists(file)) {
       res.writeHead(404);
       res.end("missing");
       return;
     }
-    let body = readFileSync(file);
+    let body = readBuf(file);
     if (file.endsWith("index.html")) {
       body = Buffer.from(body.toString("utf8").replace('window.mode = "dev"', 'window.mode = "prod"'));
     }
-    res.writeHead(200, { "Content-Type": mime(file) });
+    res.writeHead(200, { "Content-Type": mimeType(file) });
     res.end(body);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -183,7 +194,7 @@ async function serveOut() {
 
 function chromeBin() {
   for (const bin of ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"]) {
-    if (existsSync(bin)) return bin;
+    if (exists(bin)) return bin;
   }
   return null;
 }
@@ -205,7 +216,7 @@ async function uiPage(appPort: number): Promise<TestPage & { close: () => void }
   const bin = chromeBin();
   if (!bin) throw new Error("No Chrome/Chromium found for --ui");
   const debugPort = 9223;
-  const profile = mkdtempSync(join(tmpdir(), "ura-test-"));
+  const profile = mkdtempSync(at(tmpdir(), "ura-test-"));
   const child: ChildProcess = spawn(
     bin,
     [
@@ -307,14 +318,14 @@ async function uiPage(appPort: number): Promise<TestPage & { close: () => void }
     close() {
       ws.close();
       child.kill();
-      rmSync(profile, { recursive: true, force: true });
+      rm(profile);
     },
   };
 }
 
 (async () => {
   await compileApp();
-  const files = walk(testsDir);
+  const files = tests();
   if (!files.length) {
     ura.warn("no tests in tests/");
     return;

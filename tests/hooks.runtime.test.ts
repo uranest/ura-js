@@ -55,7 +55,7 @@ function Timer() {
     "div",
     { className: "hook-timer" },
     on()
-      ? Ura.e("exec", {
+      ? Ura.e(Ura.exec, {
           call: () => () => {
             cleaned += 1;
           },

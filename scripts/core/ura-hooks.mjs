@@ -25,6 +25,7 @@ function outFile(specifier) {
   const out = join(dirname(code), "..");
   let file = join(out, specifier.slice(2));
   if (!existsSync(file) && existsSync(file + ".js")) file += ".js";
+  if (!existsSync(file) && existsSync(join(file, "index.js"))) file = join(file, "index.js");
   return file;
 }
 

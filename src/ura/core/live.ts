@@ -1,7 +1,6 @@
-import { loadCSS } from "./utils.js";
+import { isBrowser, loadCSS } from "./dom.js";
 import { refresh, navigate, normalizePath, withBase } from "./router.js";
-import { isBrowser } from "./dom.js";
-import { mountToast } from "./toast.js";
+import { initI18n, mountToast } from "./hooks.js";
 
 function stylePath(filename: string) {
   return withBase(normalizePath(filename));
@@ -39,31 +38,40 @@ function setEventListeners() {
   document.addEventListener("click", spaClick);
 }
 
+function sheetPath(link: HTMLLinkElement) {
+  const base =
+    (typeof location !== "undefined" && location.href) ||
+    (typeof window !== "undefined" && window.location && window.location.href) ||
+    "http://localhost/";
+  return new URL(link.href, base).pathname;
+}
+
+function findSheet(path: string) {
+  return [...document.querySelectorAll('link[rel="stylesheet"]')].find(
+    (link) => sheetPath(link as HTMLLinkElement) === path,
+  ) as HTMLLinkElement | undefined;
+}
+
 function handleCSSUpdate(filename: string) {
   if (typeof document === "undefined") return;
   const path = stylePath(filename);
-  let found = false;
-  document.querySelectorAll('link[rel="stylesheet"]').forEach((link: any) => {
-    const base =
-      (typeof location !== "undefined" && location.href) ||
-      (typeof window !== "undefined" && window.location && window.location.href) ||
-      "http://localhost/";
-    const linkUri = new URL(link.href, base).pathname;
-    if (linkUri === path) {
-      found = true;
-      const newLink = link.cloneNode();
-      newLink.href = link.href.split("?")[0] + "?t=" + new Date().getTime();
-      link.parentNode.replaceChild(newLink, link);
-      return;
-    }
-  });
-  if (!found) loadCSS(path);
+  const link = findSheet(path);
+  if (!link) {
+    loadCSS(path);
+    return;
+  }
+  const next = link.cloneNode() as HTMLLinkElement;
+  next.href = link.href.split("?")[0] + "?t=" + Date.now();
+  link.parentNode?.replaceChild(next, link);
 }
 
+let source: EventSource | null = null;
+let retry: ReturnType<typeof setTimeout> | null = null;
+
 export function sync() {
-  if (!isBrowser()) return;
-  const es = new EventSource("/__ura/reload");
-  es.onmessage = (message) => {
+  if (!isBrowser() || source) return;
+  source = new EventSource("/__ura/reload");
+  source.onmessage = (message) => {
     const event = JSON.parse(message.data);
     if (event.action === "reload") {
       window.location.reload();
@@ -72,19 +80,40 @@ export function sync() {
       else window.location.reload();
     }
   };
+  source.onerror = () => {
+    source?.close();
+    source = null;
+    if (retry) return;
+    retry = setTimeout(() => {
+      retry = null;
+      sync();
+    }, 1200);
+  };
 }
 
 export function setStyles(list: string[]) {
   if (!isBrowser()) return;
-  list.forEach((elem) => handleCSSUpdate(elem));
+  for (const elem of list) {
+    const path = stylePath(elem);
+    if (!findSheet(path)) loadCSS(path);
+  }
+}
+
+function applyTheme() {
+  if (!isBrowser()) return;
+  const light = window.matchMedia?.("(prefers-color-scheme: light)").matches;
+  document.documentElement.setAttribute("data-theme", light ? "light" : "dark");
 }
 
 export function start() {
   if (!isBrowser()) return;
+  applyTheme();
+  window.matchMedia?.("(prefers-color-scheme: light)").addEventListener?.("change", applyTheme);
+  initI18n();
   setEventListeners();
   mountToast();
   // @ts-ignore
   if (window.mode !== "prod") {
-    if (window.location.protocol === "http:") sync();
+    if (window.location.protocol === "http:" || window.location.protocol === "https:") sync();
   }
 }

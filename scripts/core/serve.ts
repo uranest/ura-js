@@ -1,58 +1,51 @@
 import http from "node:http";
+import { spawn, type ChildProcess } from "node:child_process";
+import { createReadStream, watch as fsWatch, type FSWatcher } from "node:fs";
+import { extname, normalize } from "node:path";
+import { at, copy, emptyDir, exists, read, walkFiles } from "./files.ts";
 import {
-  createReadStream,
-  existsSync,
-  readFileSync,
-  readdirSync,
-  copyFileSync,
-  mkdirSync,
-  rmSync,
-} from "node:fs";
-import { extname, dirname, join, normalize } from "node:path";
-import {
-  output,
-  source,
   contentDir,
-  toOutKey,
   entryFile,
   outEntry,
-} from "./paths.ts";
+  output,
+  root,
+  source,
+  toOutKey,
+  ura,
+} from "./env.ts";
 import { config } from "./config.ts";
-import { updateRoutes } from "./routes.ts";
-import { handleCopy } from "./pipeline.ts";
-import { handleTailwind } from "./styles.ts";
-import { renderDocument } from "./ssr.ts";
-import { ura } from "./logger.ts";
+import { handleCopy, handleTailwind, pruneClientOut } from "./compile.ts";
+import { renderDocument, updateRoutes, writeShell } from "./app.ts";
 
+// --- server.ts ---
 export const SSE_PATH = "/__ura/reload";
-const MIME = JSON.parse(
-  readFileSync(join(contentDir, "mime.json"), "utf8"),
-) as Record<string, string>;
+const MIME = JSON.parse(read(contentDir, "mime.json")) as Record<string, string>;
+
+export function mimeType(file: string) {
+  return MIME[extname(file)] ?? "application/octet-stream";
+}
 
 export const served = new Set<string>();
 
 export function seedIndex(dir: string = output) {
-  if (!existsSync(dir)) return;
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) seedIndex(full);
-    else served.add(toOutKey(full));
-  }
+  for (const file of walkFiles(dir)) served.add(toOutKey(file));
 }
 
 export function syncEntry() {
-  mkdirSync(dirname(outEntry), { recursive: true });
-  copyFileSync(entryFile, outEntry);
+  copy(entryFile, outEntry);
   served.add(toOutKey(outEntry));
 }
 
 async function rebuildDevOut() {
-  if (existsSync(output))
-    for (const sub of readdirSync(output))
-      rmSync(join(output, sub), { recursive: true, force: true });
+  emptyDir(output);
   if (config.dirRouting === "enable") updateRoutes();
   await handleCopy(source);
-  if (config.dirRouting === "enable") syncEntry();
+  writeShell("dev");
+  pruneClientOut();
+  if (config.dirRouting === "enable") {
+    updateRoutes();
+    syncEntry();
+  }
   await handleTailwind();
   served.clear();
   seedIndex();
@@ -76,10 +69,11 @@ function resolveFile(url: string): string | null {
     ) {
       key = p.slice(0, -ext.length) + ".js";
     } else if (!ext && served.has(p + ".js")) key = p + ".js";
+    else if (!ext && served.has(p + "/index.js")) key = p + "/index.js";
   }
   if (!key) return null;
 
-  const abs = join(output, key);
+  const abs = at(output, key);
   return abs.startsWith(output) ? abs : null;
 }
 
@@ -126,7 +120,7 @@ function handleSSE(req: http.IncomingMessage, res: http.ServerResponse) {
 
 function sendFile(res: http.ServerResponse, file: string) {
   res.writeHead(200, {
-    "Content-Type": MIME[extname(file)] ?? "application/octet-stream",
+    "Content-Type": mimeType(file),
     "Cache-Control": "no-store, must-revalidate",
   });
   const stream = createReadStream(file);
@@ -141,20 +135,20 @@ let httpServer: http.Server | null = null;
 
 export function createServer(port: number) {
   const server = http.createServer((req, res) => {
-    if (req.url === SSE_PATH) return handleSSE(req, res);
     const url = req.url ?? "/";
+    if (urlPath(url) === SSE_PATH) return handleSSE(req, res);
     if (urlPath(url).startsWith("/__ura/")) {
       res.writeHead(404);
       res.end("Not found");
       return;
     }
     const file = resolveFile(url);
-    if (file && existsSync(file) && urlPath(url) !== "/" && urlPath(url) !== "/index.html") {
+    if (file && exists(file) && urlPath(url) !== "/" && urlPath(url) !== "/index.html") {
       sendFile(res, file);
       return;
     }
     if (isDocument(url)) {
-      void renderDocument(url)
+      void renderDocument(url, "dev")
         .then((html) => {
           res.writeHead(200, {
             "Content-Type": "text/html; charset=utf-8",
@@ -164,8 +158,8 @@ export function createServer(port: number) {
         })
         .catch((error) => {
           ura.error("ssr:", (error as Error).message);
-          const fallback = join(output, "index.html");
-          if (existsSync(fallback)) sendFile(res, fallback);
+          const fallback = at(output, "index.html");
+          if (exists(fallback)) sendFile(res, fallback);
           else {
             res.writeHead(500);
             res.end("SSR failed");
@@ -198,3 +192,75 @@ export function closeServer() {
 }
 
 export { rebuildDevOut };
+
+// --- watcher.ts ---
+const ignoredName = (name: string) =>
+  name.startsWith(".") || name.endsWith("~");
+
+export interface Watcher {
+  ignoreNext: (abs: string) => void;
+  close: () => void;
+}
+
+export function createWatcher(
+  dir: string,
+  onBatch: (paths: string[]) => void,
+): Watcher {
+  const pending = new Set<string>();
+  const skip = new Set<string>();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let watcher: FSWatcher | null = null;
+
+  try {
+    watcher = fsWatch(dir, { recursive: true }, (_event, filename) => {
+      if (!filename) return;
+      const name = filename.toString();
+      if (ignoredName(name.split(/[/\\]/).pop() ?? "")) return;
+      const abs = at(dir, name);
+      if (skip.has(abs)) {
+        skip.delete(abs);
+        return;
+      }
+      pending.add(abs);
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        const batch = [...pending];
+        pending.clear();
+        onBatch(batch);
+      }, 80);
+    });
+  } catch (err) {
+    ura.error("watch unsupported here:", (err as Error).message);
+  }
+
+  return {
+    ignoreNext: (abs: string) => skip.add(abs),
+    close: () => watcher?.close(),
+  };
+}
+
+// --- typecheck.ts ---
+export function startTypecheck(): ChildProcess | null {
+  const bin = at(root, "node_modules", ".bin", "tsc");
+  if (!exists(bin)) return null;
+
+  const child = spawn(
+    bin,
+    ["--noEmit", "--watch", "--preserveWatchOutput", "--pretty"],
+    {
+      cwd: root,
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  const forward = (buf: Buffer) => {
+    const text = buf.toString().trim();
+    if (text)
+      ura.print(
+        "\x1b[35m[tsc]\x1b[0m " +
+          text.replace(/\n/g, "\n\x1b[35m[tsc]\x1b[0m "),
+      );
+  };
+  child.stdout?.on("data", forward);
+  child.stderr?.on("data", forward);
+  return child;
+}

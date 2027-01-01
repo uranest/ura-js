@@ -1,6 +1,4 @@
-import { writeFileSync } from "node:fs";
-import { configPath } from "../core/paths.ts";
-import { ura } from "../core/logger.ts";
+import { configPath, ura, write } from "../core/index.ts";
 
-writeFileSync(configPath, "{}\n");
+write(configPath, "{}\n");
 ura.log("config reset — next `npm start` will ask for setup");
