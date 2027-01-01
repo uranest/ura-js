@@ -121,6 +121,10 @@ function optionLabel(option: FieldOption) {
   return typeof option === "string" ? option : option.label;
 }
 
+function fieldClass(kind: string, extra: { class?: string; className?: string }) {
+  return [kind, extra.class, extra.className].filter(Boolean).join(" ");
+}
+
 export function Field(props: { of: BoundField; [key: string]: any }) {
   const field = props.of;
   const extra = { ...props };
@@ -131,6 +135,7 @@ export function Field(props: { of: BoundField; [key: string]: any }) {
       "select",
       {
         ...extra,
+        class: fieldClass("ura-input", extra),
         value: field.value() ?? "",
         oninput: (event: Event) => field.set((event.target as HTMLSelectElement).value),
       },
@@ -143,6 +148,7 @@ export function Field(props: { of: BoundField; [key: string]: any }) {
   if (field.type === "textarea") {
     return e("textarea", {
       ...extra,
+      class: fieldClass("ura-textarea", extra),
       value: field.value() ?? "",
       oninput: (event: Event) => field.set((event.target as HTMLTextAreaElement).value),
     });
@@ -162,6 +168,7 @@ export function Field(props: { of: BoundField; [key: string]: any }) {
   if (field.type === "checkbox") {
     return e("input", {
       ...extra,
+      class: fieldClass("ura-checkbox", extra),
       type: "checkbox",
       checked: !!field.value(),
       oninput: (event: Event) => field.set((event.target as HTMLInputElement).checked),
@@ -170,6 +177,7 @@ export function Field(props: { of: BoundField; [key: string]: any }) {
 
   return e("input", {
     ...extra,
+    class: fieldClass("ura-input", extra),
     type: field.type || "text",
     value: field.value() ?? "",
     oninput: (event: Event) => {

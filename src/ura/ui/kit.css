@@ -1,32 +1,62 @@
 @layer ura.components {
 
-  .ura-btn,
-  .ura-input,
-  .ura-textarea {
+  .ura-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: var(--ura-space-2);
     min-height: var(--ura-control-h);
     padding: 0 var(--ura-space-4);
-    border: 1px solid var(--ura-border);
+    border: 1px solid var(--ura-primary);
     border-radius: var(--ura-radius-md);
-    background: var(--ura-surface);
-    color: var(--ura-fg);
-  }
-
-  .ura-btn {
+    background: var(--ura-primary);
+    color: var(--ura-primary-fg);
+    font: inherit;
     cursor: pointer;
   }
 
   .ura-input,
   .ura-textarea {
+    display: block;
     width: 100%;
+    min-height: var(--ura-control-h);
+    padding: 0 var(--ura-space-3);
+    border: 1px solid var(--ura-border);
+    border-radius: var(--ura-radius-md);
+    background: var(--ura-surface);
+    color: var(--ura-fg);
+    font: inherit;
+    text-align: start;
+  }
+
+  .ura-input::placeholder,
+  .ura-textarea::placeholder {
+    color: var(--ura-gray-400);
+  }
+
+  select.ura-input {
+    appearance: none;
+    padding-right: 2.25rem;
+    background-image:
+      linear-gradient(45deg, transparent 50%, currentColor 50%),
+      linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position:
+      calc(100% - 16px) calc(50% - 3px),
+      calc(100% - 11px) calc(50% - 3px);
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
   }
 
   .ura-textarea {
     min-height: 96px;
     padding: var(--ura-space-3);
+    resize: vertical;
+  }
+
+  .ura-checkbox {
+    width: 1.15rem;
+    height: 1.15rem;
+    accent-color: var(--ura-primary);
   }
 
   .ura-btn[data-size="sm"],
@@ -41,7 +71,8 @@
   }
 
   .ura-btn[data-variant="solid"][data-tone="primary"],
-  .ura-btn[data-tone="primary"][data-variant="solid"] {
+  .ura-btn[data-tone="primary"][data-variant="solid"],
+  .ura-btn:not([data-variant]) {
     background: var(--ura-primary);
     color: var(--ura-primary-fg);
     border-color: var(--ura-primary);
@@ -49,15 +80,20 @@
 
   .ura-btn[data-variant="soft"] {
     background: var(--ura-surface-muted);
+    color: var(--ura-fg);
+    border-color: var(--ura-border);
   }
 
   .ura-btn[data-variant="outline"] {
     background: transparent;
+    color: var(--ura-fg);
+    border-color: var(--ura-border);
   }
 
   .ura-btn[data-variant="ghost"],
   .ura-btn[data-variant="link"] {
     background: transparent;
+    color: var(--ura-fg);
     border-color: transparent;
   }
 
@@ -66,15 +102,37 @@
     text-decoration: underline;
   }
 
+  .ura-btn:hover:not([disabled]):not([data-variant]),
+  .ura-btn[data-variant="solid"][data-tone="primary"]:hover:not([disabled]) {
+    background: color-mix(in srgb, var(--ura-primary) 86%, var(--ura-fg));
+    border-color: color-mix(in srgb, var(--ura-primary) 86%, var(--ura-fg));
+  }
+
+  .ura-btn[data-variant="soft"]:hover:not([disabled]),
+  .ura-btn[data-variant="outline"]:hover:not([disabled]),
+  .ura-btn[data-variant="ghost"]:hover:not([disabled]) {
+    background: var(--ura-surface-muted);
+  }
+
+  .ura-btn:active:not([disabled]):not([data-variant]),
+  .ura-btn[data-variant="solid"][data-tone="primary"]:active:not([disabled]) {
+    background: color-mix(in srgb, var(--ura-primary) 74%, var(--ura-black));
+    border-color: color-mix(in srgb, var(--ura-primary) 74%, var(--ura-black));
+  }
+
   .ura-btn:focus-visible,
   .ura-input:focus-visible,
   .ura-textarea:focus-visible,
+  .ura-checkbox:focus-visible,
   .ura-switch:focus-visible {
     outline: 2px solid var(--ura-ring);
     outline-offset: 2px;
   }
 
-  .ura-btn[disabled] {
+  .ura-btn[disabled],
+  .ura-input:disabled,
+  .ura-textarea:disabled,
+  .ura-checkbox:disabled {
     opacity: .55;
     cursor: not-allowed;
   }
