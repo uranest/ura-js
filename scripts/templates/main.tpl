@@ -2,7 +2,9 @@
 import Ura from "ura";
 {{imports}}
 {{layoutImport}}
+{{i18nImport}}
 
+{{i18nSet}}
 {{layoutSet}}
 Ura.setRoutes({
 {{routes}}

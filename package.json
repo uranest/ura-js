@@ -8,7 +8,7 @@
     "dev": "node ./scripts/commands/dev.ts",
     "route": "node ./scripts/commands/route.ts",
     "comp": "node ./scripts/commands/comp.ts",
-    "clear": "rm -rf ./out/*",
+    "clear": "node ./scripts/commands/clear.ts",
     "build": "node ./scripts/commands/build.ts",
     "config": "node ./scripts/commands/config.ts",
     "reset": "node ./scripts/commands/reset.ts",
@@ -20,6 +20,7 @@
   "license": "MIT",
   "dependencies": {
     "linkedom": "^0.18.9",
+    "lucide": "^1.98.0",
     "typescript": "^5.6.3"
   },
   "devDependencies": {

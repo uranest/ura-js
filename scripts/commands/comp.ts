@@ -1,11 +1,20 @@
-import { join, resolve } from "node:path";
-import { existsSync, readdirSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ensureConfig, config } from "../core/config.ts";
-import { ensureDirs, source, pagesDir, createFile } from "../core/paths.ts";
-import { updateRoutes } from "../core/routes.ts";
-import { generateComponent, generateStyle } from "../core/scaffold.ts";
-import { ura } from "../core/logger.ts";
+import {
+  at,
+  config,
+  createFile,
+  ensureConfig,
+  ensureDirs,
+  generateComponent,
+  generateStyle,
+  list,
+  names,
+  pagesDir,
+  source,
+  updateRoutes,
+  ura,
+} from "../core/index.ts";
 
 export function createComponent(name: string): { ok: boolean; error?: string } {
   if (!/^[a-zA-Z0-9_\-/]+$/.test(name)) {
@@ -21,22 +30,22 @@ export function createComponent(name: string): { ok: boolean; error?: string } {
     const comp = parts.pop() as string;
     const routePath = parts.join("/");
     createFile(
-      join(pagesDir, routePath, "components", `${comp}.${ext}`),
+      at(pagesDir, routePath, "components", `${comp}.${ext}`),
       generateComponent(comp),
     );
     if (withCss)
       createFile(
-        join(pagesDir, routePath, "components", `${comp}.${styleExt}`),
+        at(pagesDir, routePath, "components", `${comp}.${styleExt}`),
         generateStyle(comp, "component"),
       );
   } else {
     createFile(
-      join(source, "components", `${name}.${ext}`),
+      at(source, "components", `${name}.${ext}`),
       generateComponent(name),
     );
     if (withCss)
       createFile(
-        join(source, "components", `${name}.${styleExt}`),
+        at(source, "components", `${name}.${styleExt}`),
         generateStyle(name, "component"),
       );
   }
@@ -50,20 +59,18 @@ export function listComponents(): { name: string; scope: string }[] {
   const isComp = (f: string) => /\.(tsx|ts|jsx|js)$/.test(f);
   const strip = (f: string) => f.replace(/\.[^.]+$/, "");
 
-  const gdir = join(source, "components");
-  if (existsSync(gdir))
-    for (const f of readdirSync(gdir))
-      if (isComp(f)) out.push({ name: strip(f), scope: "" });
+  const gdir = at(source, "components");
+  for (const f of names(gdir, { skipDot: true }))
+    if (isComp(f)) out.push({ name: strip(f), scope: "" });
 
   const walk = (dir: string, rel: string) => {
-    if (!existsSync(dir)) return;
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    for (const entry of list(dir, { skipDot: true })) {
       if (!entry.isDirectory()) continue;
       if (entry.name === "components") {
-        for (const f of readdirSync(join(dir, "components")))
+        for (const f of names(at(dir, "components"), { skipDot: true }))
           if (isComp(f)) out.push({ name: strip(f), scope: rel });
       } else {
-        walk(join(dir, entry.name), rel ? rel + "/" + entry.name : entry.name);
+        walk(at(dir, entry.name), rel ? rel + "/" + entry.name : entry.name);
       }
     }
   };

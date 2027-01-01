@@ -1,22 +1,34 @@
-import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
-import { extname, join } from "node:path";
-import { loadConfig, isConfigComplete, config } from "../core/config.ts";
-import { ensureDirs, source, output, outKeyForSource } from "../core/paths.ts";
-import { handleCopy, handleDelete } from "../core/pipeline.ts";
-import { handleTailwind } from "../core/styles.ts";
-import { updateRoutes } from "../core/routes.ts";
+import { extname } from "node:path";
 import {
-  served,
-  seedIndex,
-  syncEntry,
   broadcast,
-  createServer,
   closeServer,
-} from "../core/server.ts";
-import { resetSsrCache } from "../core/ssr.ts";
-import { createWatcher, type Watcher } from "../core/watcher.ts";
-import { startTypecheck } from "../core/typecheck.ts";
-import { ura } from "../core/logger.ts";
+  config,
+  createServer,
+  createWatcher,
+  emptyDir,
+  ensureDirs,
+  exists,
+  handleCopy,
+  handleDelete,
+  handleTailwind,
+  isConfigComplete,
+  isDir,
+  loadConfig,
+  outKeyForSource,
+  output,
+  pruneClientOut,
+  resetSsrCache,
+  resetTranspileCache,
+  seedIndex,
+  served,
+  source,
+  startTypecheck,
+  syncEntry,
+  updateRoutes,
+  ura,
+  writeShell,
+  type Watcher,
+} from "../core/index.ts";
 import type { ChildProcess } from "node:child_process";
 
 const isPage = (abs: string) => /(^|[/\\])page\.(jsx|tsx|js|ts)$/.test(abs);
@@ -31,14 +43,14 @@ async function flush(batch: string[]) {
 
   for (const abs of batch) {
     try {
-      if (!existsSync(abs)) {
+      if (!exists(abs)) {
         await handleDelete(abs);
         served.delete(outKeyForSource(abs));
         if (isPage(abs) || !extname(abs)) structural = true;
         else reload = true;
         continue;
       }
-      if (statSync(abs).isDirectory()) {
+      if (isDir(abs)) {
         await handleCopy(abs);
         seedIndex();
         structural = true;
@@ -85,15 +97,18 @@ process.on("SIGTERM", shutdown);
   if (!isConfigComplete())
     ura.warn("config incomplete — run `npm run config`");
 
-  if (existsSync(output)) {
-    for (const sub of readdirSync(output))
-      rmSync(join(output, sub), { recursive: true, force: true });
-  }
+  emptyDir(output);
   if (config.dirRouting === "enable") {
     updateRoutes();
   }
+  resetTranspileCache();
   await handleCopy(source);
-  if (config.dirRouting === "enable") syncEntry();
+  writeShell("dev");
+  pruneClientOut();
+  if (config.dirRouting === "enable") {
+    updateRoutes();
+    syncEntry();
+  }
   await handleTailwind();
   seedIndex();
   tsc = startTypecheck();

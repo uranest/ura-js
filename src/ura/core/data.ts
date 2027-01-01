@@ -1,5 +1,133 @@
 import { useState } from "./view.js";
 
+// --- api.ts ---
+export class ApiErr extends Error {
+  status: number;
+  detail: string;
+
+  constructor(status: number, detail: string) {
+    super(detail);
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+type ApiConfig = {
+  base?: string | (() => string);
+  credentials?: RequestCredentials;
+};
+
+const config: ApiConfig = {
+  base: "",
+  // Browser sends HttpOnly session cookies. JS never reads the token.
+  credentials: "include",
+};
+
+export function setApi(next: ApiConfig) {
+  if ("base" in next) config.base = next.base;
+  if (next.credentials) config.credentials = next.credentials;
+}
+
+function baseUrl() {
+  const base = typeof config.base === "function" ? config.base() : config.base;
+  return base || "";
+}
+
+function urlOf(path: string) {
+  if (/^https?:\/\//.test(path)) return path;
+  return `${baseUrl()}${path}`;
+}
+
+async function read<T>(res: Response): Promise<T> {
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  let doc: any = null;
+  if (text) {
+    try {
+      doc = JSON.parse(text);
+    } catch {
+      doc = null;
+    }
+  }
+  if (!res.ok) {
+    const detail = doc && typeof doc.detail === "string" ? doc.detail : "The request failed.";
+    throw new ApiErr(res.status, detail);
+  }
+  if (doc != null) return doc as T;
+  return text as T;
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(urlOf(path), {
+      method,
+      credentials: config.credentials,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+      },
+      body: body == null ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiErr(0, "The server did not respond.");
+  }
+  return read<T>(res);
+}
+
+async function upload<T>(path: string, body: FormData): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(urlOf(path), {
+      method: "POST",
+      credentials: config.credentials,
+      headers: {
+        "X-Requested-With": "XMLHttpRequest",
+      },
+      body,
+    });
+  } catch {
+    throw new ApiErr(0, "The server did not respond.");
+  }
+  return read<T>(res);
+}
+
+export const api = {
+  get: <T>(path: string) => request<T>("GET", path),
+  post: <T>(path: string, body?: unknown) => request<T>("POST", path, body),
+  put: <T>(path: string, body?: unknown) => request<T>("PUT", path, body),
+  patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body),
+  del: <T>(path: string) => request<T>("DELETE", path),
+  upload: <T>(path: string, body: FormData) => upload<T>(path, body),
+};
+
+export function useApi() {
+  const { value: error, set: setError } = useState(undefined as Error | undefined);
+
+  const wrap =
+    <A extends unknown[], T>(fn: (...args: A) => Promise<T>) =>
+    async (...args: A) => {
+      setError(undefined);
+      try {
+        return await fn(...args);
+      } catch (err) {
+        setError(err as Error);
+        throw err;
+      }
+    };
+
+  return {
+    get: wrap(api.get),
+    post: wrap(api.post),
+    put: wrap(api.put),
+    patch: wrap(api.patch),
+    del: wrap(api.del),
+    upload: wrap(api.upload),
+    error: () => error(),
+  };
+}
+
+// --- query.ts ---
 const cache = new Map<string, unknown>();
 const listeners = new Map<string, Set<() => void>>();
 

@@ -33,6 +33,8 @@ written in `.tsx`, `.ts`, `.jsx`, or `.js` — the default starter pages are Typ
 - [Hooks](#hooks)
 - [Navigation](#navigation)
 - [Query params and cookies](#query-params-and-cookies)
+- [i18n](#i18n)
+- [UI kit](#ui-kit)
 - [Toaster](#toaster)
 - [Forms, context, and stores](#forms-context-and-stores)
 - [Testing](#testing)
@@ -51,11 +53,15 @@ written in `.tsx`, `.ts`, `.jsx`, or `.js` — the default starter pages are Typ
 - Reactive `useState` hook with per-instance re-renders.
 - Page logic goes through hooks: `useState`, `useForm`, `useContext`, `useStore`, `useQuery`, and the rest of the hook table.
 - Directory-based routing, including dynamic `:param` segments.
-- Directives as tags: `ura-if` / `ura-elif` / `ura-else`, `ura-loop`, `exec`.
+- Directives on `Ura`: `Ura.if` / `Ura.elif` / `Ura.else`, `Ura.loop`, `Ura.exec`, `Ura.server`.
 - Opt-in `keep-alive` so a route keeps its state when you navigate away and back.
 - A built-in toaster: `useToast()` shows a short message above the page.
 - Server-side rendering: the first HTML already contains the page, then the browser hydrates it.
-- A small data layer: `useQuery` / `useMutation` and `api` from `"ura"`.
+- A small data layer: `useQuery` / `useMutation` and `useApi()` from `"ura"`.
+- i18n through `useI18n()`, with French default and English catalogs, nested keys, and `localStorage` for the language only.
+- HttpOnly sessions: `api` sends cookies with `credentials: "include"`. JS never reads the session token.
+- Lazy route modules, plus `import()` for a heavy screen library.
+- A themeable UI kit in `src/ura/ui`, with one `theme.css` token file.
 - Live-reloading dev server and a static build.
 
 ## Demo
@@ -88,8 +94,9 @@ npm run build -- --optimize   # bundle and minify into out/app.js
 `@/` points at `src/`. Use it instead of climbing with `../`:
 
 ```tsx
-import { useQuery } from "@/services/query.js";
-import Navbar from "@/components/Navbar.js";
+import { useQuery } from "ura";
+import Navbar from "@/components/Navbar";
+import { Button } from "@/ura/ui/kit";
 ```
 
 Relative imports still work. Keep the `.js` suffix, same as other UraJS imports.
@@ -100,20 +107,18 @@ Relative imports still work. Keep the `.js` suffix, same as other UraJS imports.
 src/
   pages/        directory routes (each folder with a page file is a route)
     home/page.tsx
-    home/hooks.ts
   components/   reusable components
-  services/     app data hooks and plain data
-  ura/          the framework runtime, including api, useForm, and Field
+  i18n/         FR and EN catalogs
+  ura/          the framework runtime, kit, useForm, and Field
   assets/       static files copied as-is
-  index.html    HTML shell (mounts into <div id="root">)
-  layout.css    global styles
+  layout.css    page layout
 scripts/        the CLI (dev, build, route, comp, config, reset)
 .ura/           config.json + the generated entry (main.js) — kept out of src/
 ```
 
-You normally only touch `src/pages`, `src/components`, and `src/services`. The
-`.ura/` folder holds your `config.json` and an auto-generated `main.js` (the entry
-that imports every page) — you never edit `main.js`, and it is git-ignored.
+You normally only touch `src/pages`, `src/components`, and `src/i18n`. The CLI
+writes the HTML shell. The `.ura/` folder holds your `config.json` and an
+auto-generated `main.js` — you never edit `main.js`, and it is git-ignored.
 
 ## Routing
 
@@ -216,7 +221,7 @@ parent re-renders.
 
 ## Hooks
 
-UraJS keeps page logic in hooks. Put a page hook in `hooks.ts` next to the page.
+UraJS keeps page logic in hooks. Keep a page-only helper in the page file.
 Call a hook in the component body, in the same order on every render. A hook
 returns an object, so the component reads it with `const { ... } = useSomething()`.
 
@@ -232,11 +237,13 @@ returns an object, so the component reads it with `const { ... } = useSomething(
 | `useIn(path)` | `{ match }`. |
 | `useOnNavigate(cb)` | `{ stop }`. |
 | `useParams()` / `useSearchParams()` | `{ value, set }` for `?key=`. |
-| `useCookie(name)` | `{ value, set, remove }`. |
+| `useCookie(name)` | `{ value, set, remove }` for non-session prefs. |
+| `useI18n()` | `{ t, lang, setLang }`. Default `fr`. `lang` is a getter. |
+| `useApi()` | `{ get, post, put, patch, del, upload, error }`. |
 | `useToast()` | `{ toast }`. |
 | `useForm(fields)` | `{ form, values, errors, set, submit, reset }`. Each field has `type`, `value()`, and `set`. |
 | `Field` | Binds one form field. Types: text, email, password, number, checkbox, select, date, textarea, file. |
-| `api.upload(path, form)` | POST a `FormData` body. The browser sets the multipart boundary. |
+| `useApi().upload(path, form)` | POST a `FormData` body. The browser sets the multipart boundary. |
 | `useContext(ctx)` | `{ value }`. |
 | `useStore(store)` | `{ state, set }`, or `{ value }` with a selector. |
 | `useQuery` / `useMutation` / `useQueryClient` | Data loading. `data`, `error`, and `loading` are getters. |
@@ -286,18 +293,41 @@ function Search() {
 }
 ```
 
-```tsx
-import Ura, { useCookie } from "ura";
+`useCookie` is for non-session preferences. A session cookie stays HttpOnly. The browser sends it on `api` calls (`credentials: "include"`). JS never reads or writes the session token.
 
-function Session() {
-  const { value: token, set: setToken } = useCookie("token");
-  return (
-    <button onclick={() => setToken("abc", 7)}>
-      {token() || "Sign in"}
-    </button>
-  );
+```tsx
+import { useCookie } from "ura";
+
+function ThemePref() {
+  const { value: theme, set: setTheme } = useCookie("theme");
+  return <button onclick={() => setTheme("dark")}>{theme() || "light"}</button>;
 }
 ```
+
+## i18n
+
+Page logic goes through `useI18n()`. Catalogs load once at boot with `setMessages`.
+
+```tsx
+import { useI18n } from "ura";
+
+function Title() {
+  const { t, lang, setLang } = useI18n();
+  return <button onclick={() => setLang(lang() === "fr" ? "en" : "fr")}>{t("nav.home")}</button>;
+}
+```
+
+French is the default. Nested keys work (`nav.home`). A missing key returns the key. Only the language code is stored in `localStorage`. `document.documentElement.lang` follows the active language.
+
+The starter loads `src/i18n/fr.ts` and `src/i18n/en.ts` from the generated entry. Keep both catalogs complete: every key in one file exists in the other.
+
+## UI kit
+
+```tsx
+import { Button, Card, Modal } from "@/ura/ui/kit";
+```
+
+Kit components live in `src/ura/ui/kit.tsx`. Theme tokens live in `src/ura/ui/styles/theme.css`. Set `data-theme="light"` or `data-density="compact"` on the document to change the look. Scrollbars follow `--ura-scroll-size`, `--ura-scroll-thumb`, and `--ura-scroll-track`. The generated HTML shell links those stylesheets in `<head>`, so the first paint is already styled.
 
 ## Toaster
 
@@ -366,30 +396,38 @@ export default async function test(page) {
 
 ## Directives
 
-**Conditionals** — `ura-if`, optional `ura-elif`, optional `ura-else`:
+**Conditionals** — `Ura.if`, optional `Ura.elif`, optional `Ura.else`:
 
 ```tsx
-<ura-if cond={score() >= 90}>Excellent</ura-if>
-<ura-elif cond={score() >= 50}>Passing</ura-elif>
-<ura-else>Needs work</ura-else>
+<Ura.if cond={score() >= 90}>Excellent</Ura.if>
+<Ura.elif cond={score() >= 50}>Passing</Ura.elif>
+<Ura.else>Needs work</Ura.else>
 ```
 
-**Loops** — `ura-loop` takes an array on `on` and a render function as its child:
+**Loops** — `Ura.loop` takes an array on `on` and a render function as its child:
 
 ```tsx
-<ura-loop on={items()}>
+<Ura.loop on={items()}>
   {(item, index) => <li key={item.id}>{item.label}</li>}
-</ura-loop>
+</Ura.loop>
 ```
 
-**Side effects** — `exec` runs a function after the surrounding markup is in the DOM. If that function returns another function, Ura calls it before the next run and when the component leaves:
+**Side effects** — `Ura.exec` runs a function after the surrounding markup is in the DOM. If that function returns another function, Ura calls it before the next run and when the component leaves:
 
 ```tsx
-<exec call={() => {
+<Ura.exec call={() => {
   document.title = "UraJS";
   const id = setInterval(() => {}, 1000);
   return () => clearInterval(id);
 }} />
+```
+
+**Server islands** — markup inside `Ura.server` renders on the server and stays HTML on the client:
+
+```tsx
+<Ura.server>
+  <p>Rendered on the server</p>
+</Ura.server>
 ```
 
 **Fragments** group siblings without a wrapper element:
@@ -422,21 +460,22 @@ independently.
 
 ## Data fetching
 
-A minimal data layer lives in the runtime. `api` and the query hooks are exported from `"ura"`. `src/services/query` re-exports the query hooks.
+A minimal data layer lives in the runtime. `useApi` and the query hooks are exported from `"ura"`.
 
 ```tsx
-import Ura, { api, useQuery, useMutation } from "ura";
+import Ura, { useApi, useQuery, useMutation } from "ura";
 
 function Users() {
+  const { get, post } = useApi();
   const { data, loading, error, refetch } = useQuery("users", () =>
-    api.get("/api/users"),
+    get("/api/users"),
   );
 
-  const create = useMutation((user) => api.post("/api/users", user));
+  const create = useMutation((user) => post("/api/users", user));
 
   return (
     <div>
-      <ura-if cond={loading()}>Loading...</ura-if>
+      <Ura.if cond={loading()}>Loading...</Ura.if>
       <button onclick={() => create.mutate({ name: "Sam" })}>Add</button>
       <button onclick={refetch}>Reload</button>
     </div>
@@ -446,8 +485,9 @@ function Users() {
 
 - `useQuery(key, fetcher)` returns `{ data, error, loading, refetch }`. Read `data()`, `error()`, and `loading()`. The result is cached by key.
 - `useMutation(fn)` returns `{ data, error, loading, mutate }`, with the same getters.
-- `api` is the runtime `fetch` helper: `get`, `post`, `put`, `patch`, `del`. Failed responses throw `ApiErr`.
-- `setApi({ base, credentials })` sets the API root. The base may be a string or a function.
+- `useApi()` is the page-facing `fetch` helper: `get`, `post`, `put`, `patch`, `del`, `upload`. Failed responses throw `ApiErr`.
+- API calls send cookies with `credentials: "include"` so an HttpOnly session stays in the browser.
+- `setApi({ base, credentials })` sets the API root. The base may be a string or a function. `credentials` may be `"include"` or `"same-origin"`.
 
 ## CLI
 
@@ -460,7 +500,7 @@ function Users() {
 | `npm run comp <Name>` | Scaffold a component (`route/Name` for a page-local one). |
 | `npm run config` | Interactive project configuration. |
 | `npm run reset` | Reset generated state. |
-| `npm run clear` | Remove the `out/` directory. |
+| `npm run clear` | Empty `out/` on Windows and Linux. |
 | `npm run typecheck` | Type-check the CLI scripts. |
 | `npm test` | Run UI click tests headlessly. |
 | `npm run test:ui` | Run the same click tests in one Chrome window. |
@@ -481,16 +521,19 @@ Run `npm run config` to set these through prompts.
 
 ## Styling
 
-Plain CSS works out of the box (`src/layout.css` plus any `.css` colocated with a
-page or component). SCSS is compiled when `styling` is `SCSS`, and Tailwind is
-wired up when `styling` is `Tailwind CSS`.
+Plain CSS works out of the box (`src/layout.css` plus kit CSS). Theme tokens live
+in `src/ura/ui/styles/theme.css`, including the kit scrollbar. The CLI writes
+stylesheet links into the HTML shell so CSS loads with the document. SCSS is
+compiled when `styling` is `SCSS`, and Tailwind is wired up when `styling` is
+`Tailwind CSS`.
 
 ## Build and deploy
 
 `npm run build` writes a static site to `out/`: transpiled ES modules, an
 import map that resolves `ura`, your assets, and prerendered HTML for each
-static route. With `--optimize`, the client is bundled and minified into
-`out/app.js` and the import map is dropped.
+static route. Pages load with `import()` when the route opens. With `--optimize`,
+the client is bundled and minified into `out/app.js` plus split chunks, and the
+import map is dropped. Prerender runs before that bundle step.
 
 The build also generates a `docker/` folder with a `Dockerfile`, `nginx.conf`,
 `docker-compose.yml`, and `Makefile` that serve `out/` as static files:

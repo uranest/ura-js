@@ -1,5 +1,4 @@
-import { ensureConfig } from "../core/config.ts";
-import { ensureDirs } from "../core/paths.ts";
+import { ensureConfig, ensureDirs } from "../core/index.ts";
 
 (async () => {
   ensureDirs();

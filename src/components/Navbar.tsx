@@ -1,27 +1,34 @@
-import Ura, { useNavigate, useRoute } from "ura";
-import { initMotion } from "@/services/motion.js";
+import Ura, { useI18n, useNavigate } from "ura";
+import { Button, Icon, Navbar as Bar } from "@/ura/ui/kit";
 
 const GITHUB = "https://github.com/mohammedhrima/UraJS";
 
 function Navbar() {
   const { navigate } = useNavigate();
-  const { path } = useRoute();
-  const cine = path === "/" || path === "/home";
+  const { t, lang, setLang } = useI18n();
+
   return (
-    <>
-      <exec call={initMotion} />
-      <header className={cine ? "nav nav-cine" : "nav"}>
-        <div className="nav-brand" onclick={() => navigate("/home")}>
-          <span className="brand-ura">Ura</span>
-          <span className="brand-js">JS</span>
-        </div>
-        <nav className="nav-links">
-          <a className="nav-link" href={GITHUB} target="_blank">
-            GitHub
-          </a>
-        </nav>
-      </header>
-    </>
+    <Bar
+      brand={
+        <span class="brand-lockup">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>UraJS</span>
+        </span>
+      }
+      onBrand={() => navigate("/home")}
+    >
+      <div class="lang-pills" role="group" aria-label={t("nav.switchTo")}>
+        <button type="button" class={lang() === "fr" ? "is-on" : ""} onclick={() => setLang("fr")}>
+          FR
+        </button>
+        <button type="button" class={lang() === "en" ? "is-on" : ""} onclick={() => setLang("en")}>
+          EN
+        </button>
+      </div>
+      <Button as="a" variant="ghost" href={GITHUB} target="_blank" start={<Icon name="Github" />}>
+        {t("nav.github")}
+      </Button>
+    </Bar>
   );
 }
 
